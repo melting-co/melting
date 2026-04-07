@@ -812,6 +812,8 @@ class TrackedContactWithDetails(BaseModel):
                 is_enrolled=row["sequence_id"] is not None,
                 last_contact_at=format_datetime(row.get("last_contacted_at")),
                 last_response_at=format_datetime(row.get("last_response_at")),
+                linkedin_outreach_status=row.get("linkedin_outreach_status"),
+                linkedin_connect_sent_at=format_datetime(row.get("linkedin_connect_sent_at")),
             ),
             created_at=format_datetime(row.get("created_at")),
         )
@@ -837,6 +839,9 @@ class TrackedContactListItem(BaseModel):
 
     company_id: str
     company_name: Optional[str] = None
+
+    linkedin_outreach_status: Optional[str] = None
+    linkedin_connect_sent_at: Optional[datetime] = None
 
     @field_validator('user_id', 'contact_id', 'company_id', 'sequence_id', mode='before')
     @classmethod

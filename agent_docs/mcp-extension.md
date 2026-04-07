@@ -16,6 +16,7 @@ Located in `src/melting/mcp_server/`.
 | Job | get_tracked_jobs, get_job, update_job | Job pipeline management |
 | Contact | get_tracked_contacts, get_contact, update_contact | Contact management |
 | Outreach | get_templates, save_message_draft, send_email | Email outreach |
+| LinkedIn | send_linkedin_connect | LinkedIn connect requests via extension |
 | Application | get_extension_status, get_form_structure, fill_form_fields, submit_application | Auto-apply via extension |
 | Cover Letter | get_cover_letter_context, save_cover_letter | Cover letter generation |
 | Resume | get_resume_context, save_tailored_resume, get_tailored_resume_preview | Tailored resume generation |
@@ -32,6 +33,7 @@ mcp_server/
 │   ├── job_tools.py
 │   ├── company_tools.py
 │   ├── contact_tools.py
+│   ├── linkedin_tools.py    # LinkedIn connect via extension
 │   ├── outreach_tools.py
 │   └── user_tools.py
 └── models/             # Response models
@@ -497,6 +499,55 @@ Read-only view of a submitted or in-progress application, available via `GET /ap
 Document PDFs are downloaded separately via dedicated endpoints:
 - `GET /api/tracking/jobs/{id}/documents/resume` — tailored resume PDF
 - `GET /api/tracking/jobs/{id}/documents/cover-letter` — cover letter PDF
+
+## LinkedIn Connect Flow
+
+Automates LinkedIn connection requests via the Chrome extension.
+
+### Architecture
+
+```
+MCP (send_linkedin_connect) → linkedin_manager → WebSocket → linkedin-ops.js → connect.js → LinkedIn DOM
+```
+
+### Workflow
+
+1. **MCP Tool** (`send_linkedin_connect`): Takes contact_id, linkedin_url, message (300 char max)
+2. **LinkedIn Manager**: Validates URL, checks contact is tracked, verifies extension connected
+3. **Background Script** (`linkedin-ops.js`): Opens profile tab, waits for load, dispatches to content script
+4. **Content Script** (`connect.js`): DOM automation — finds Connect, clicks through dialog, fills note, sends
+
+### Shadow DOM
+
+LinkedIn renders modal dialogs inside `div#interop-outlet` → `.shadowRoot`. The content script queries shadow root first, then falls back to main document. Dialog identification is by heading text containing "invitation".
+
+### Connect Button Location
+
+| Degree | Location | Selector |
+|--------|----------|----------|
+| 1st | N/A (already connected) | — |
+| 2nd | Direct link in main | `a[aria-label="Invite {name} to connect"]` |
+| 3rd+ | Inside "More" dropdown | `a[role="menuitem"]` text="Connect" |
+
+### Error Handling
+
+| Error | Meaning |
+|-------|---------|
+| Invitation already pending | Connect request was already sent |
+| No Connect button found | 1st-degree connection or invalid profile |
+| Connect dialog did not appear | DOM changed or slow load |
+| Send button not found or did not enable | Note may not have been entered correctly |
+
+### Key Files
+
+| File | Purpose |
+|------|---------|
+| `src/melting/mcp_server/tools/linkedin_tools.py` | MCP tool definition |
+| `src/melting/core/linkedin_manager.py` | Business logic, validation |
+| `extension/src/background/linkedin-ops.js` | Tab management, WebSocket handler |
+| `extension/src/content/linkedin/connect.js` | DOM automation, shadow DOM traversal |
+
+---
 
 ## Development
 

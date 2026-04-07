@@ -251,6 +251,8 @@ class ContactTrackingInfo(BaseModel):
     is_enrolled: bool
     last_contact_at: Optional[str] = None
     last_response_at: Optional[str] = None
+    linkedin_outreach_status: Optional[str] = None
+    linkedin_connect_sent_at: Optional[str] = None
 
 
 class ContactCompanyInfo(BaseModel):

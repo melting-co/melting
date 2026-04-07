@@ -36,6 +36,7 @@ interface Message {
   sequenceStep?: number;
   isDraft?: boolean;
   status?: string;
+  channel?: string;
 }
 
 interface ConversationViewProps {
@@ -57,6 +58,7 @@ interface ConversationViewProps {
   isResuming?: boolean;
   deletingDraftId?: string | null;
   error?: string | null;
+  readOnly?: boolean;
 }
 
 // Step progress indicator
@@ -117,6 +119,7 @@ export function ConversationView({
   isResuming = false,
   deletingDraftId = null,
   error,
+  readOnly = false,
 }: ConversationViewProps) {
   // Modal state
   const [isEditing, setIsEditing] = useState(false);
@@ -413,10 +416,12 @@ export function ConversationView({
               </a>
             )}
           </div>
-          <div className="flex items-center gap-3">
-            <StepProgress currentStep={currentStep} totalSteps={totalSteps} />
-            <span className="text-xs text-muted-foreground">{stepLabel}</span>
-          </div>
+          {!readOnly && (
+            <div className="flex items-center gap-3">
+              <StepProgress currentStep={currentStep} totalSteps={totalSteps} />
+              <span className="text-xs text-muted-foreground">{stepLabel}</span>
+            </div>
+          )}
         </div>
 
         {/* Compose View */}
@@ -534,6 +539,11 @@ export function ConversationView({
                             Received
                           </Badge>
                         )}
+                        {message.channel === 'linkedin' && (
+                          <Badge className="bg-[#0A66C2]/15 text-[#0A66C2] border-[#0A66C2]/30 text-[10px]">
+                            LinkedIn
+                          </Badge>
+                        )}
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-[11px] text-muted-foreground flex items-center gap-1">
@@ -640,7 +650,7 @@ export function ConversationView({
         )}
 
         {/* Footer with actions */}
-        {isComposing ? (
+        {readOnly ? null : isComposing ? (
           <div className="p-6 border-t border-border flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Button size="sm" variant="ghost" className="text-xs text-muted-foreground" onClick={onSkip} disabled={isLoading}>

@@ -34,6 +34,7 @@ interface ConversationMessage {
   sequenceStep?: number;
   status?: string;
   isDraft?: boolean;
+  channel?: string;
 }
 
 export function DashboardPage() {
