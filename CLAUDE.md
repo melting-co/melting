@@ -8,7 +8,7 @@ Job search automation platform. FastAPI + PostgreSQL backend, React frontend, MC
 
 - Enter plan mode for NON-trivial tasks (3+ files or architectural decisions)
 - Use `/brainstorm` for open-ended problems — discuss, explore codebase, evaluate
-- Use `/spec-driven-dev` for structured planning — requirements → design → tasks
+- Use the spec pipeline for structured planning — `/brainstorm` → `/synthesize` → `/design` → `/tasks`
 - Use plan mode for verification steps, not just building
 - One task per subagent for focused execution
 
@@ -72,9 +72,9 @@ Job search automation platform. FastAPI + PostgreSQL backend, React frontend, MC
 
 ```
 /new-issue → /brainstorm → /synthesize → /review-requirements
-  → /spec-driven-dev (design + tasks) → /review-design
+  → /design → /review-design → /tasks
   → implement with /tdd → /deviation as needed
-  → /qa → /update-docs
+  → /qa → /review → /update-docs
 ```
 
 ## Simplicity First
@@ -181,36 +181,6 @@ Detailed docs live in `agent_docs/`. **Only read the doc you need** — do not r
 | `agent_docs/code-quality.md` | **Read before writing any code.** Anti-patterns, layer rules, fail-fast patterns |
 
 **Key files:** Schema source of truth is `scripts/create_database.sql`. Test runner is `./tests/run_tests.sh`.
-
-## Skills Reference
-
-| Skill | Purpose |
-|-------|---------|
-| **Workflow** | |
-| `/new-issue` | Create spec folder for issue |
-| `/brainstorm` | Conversational brainstorming (discussion → exploration → evaluation) |
-| `/synthesize` | Convert brainstorm chunks to requirements.md |
-| `/review-requirements` | User walkthrough of requirements.md |
-| `/spec-driven-dev` | Requirements → Design → Tasks |
-| `/review-design` | User walkthrough of design.md |
-| `/deviation` | Log implementation deviations from spec |
-| `/qa` | Post-implementation validation against acceptance criteria |
-| **Implementation** | |
-| `/tdd` | Test-driven development |
-| `/fix` | Debug and fix specific bugs |
-| `/debugging` | Debug errors, check logs |
-| `/refactoring` | Refactoring techniques |
-| **Patterns** | |
-| `/api-endpoints` | FastAPI route patterns |
-| `/dao-patterns` | Database access patterns |
-| `/exception-handling` | Which exception to use |
-| **Infrastructure** | |
-| `/migrations` | Database schema changes |
-| `/database-changes` | Schema change workflow |
-| `/gcp-debugging` | Debug Cloud Run, Cloud SQL |
-| `/scraper-service` | Work on scraper microservice |
-| `/content-cms` | Edit changelog, blog content |
-| `/progress-logging` | Session progress tracking |
 
 ## Shell
 

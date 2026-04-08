@@ -1,6 +1,6 @@
 ---
 name: review-requirements
-description: Interactive walkthrough of requirements.md for user approval. Use after synthesizing or writing requirements.
+description: Use after `/synthesize` or `/brainstorm` produces requirements.md. Interactive walkthrough for user approval before moving to `/design`.
 ---
 
 # Review Requirements
@@ -11,9 +11,13 @@ When starting, announce: "🔍 Using REVIEW-REQUIREMENTS skill — Walking throu
 
 ## Dependency Check
 
+### Locate Active Spec
+
+> **Locate active spec:** Read `.claude/references/locate-spec.md` for the standard pattern. Sets `${SPEC_DIR}` based on current branch.
+
 Before anything else, verify requirements exist:
-- Check for `requirements.md` in the spec folder
-- If missing: **STOP** and tell the user: "No requirements.md found. Run `/synthesize` or `/spec-driven-dev` first."
+- Check for `requirements.md` in `${SPEC_DIR}`
+- If missing: **STOP** and tell the user: "No requirements.md found. Run `/brainstorm` → `/synthesize` first."
 
 ## Process
 

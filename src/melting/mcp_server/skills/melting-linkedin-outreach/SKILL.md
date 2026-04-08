@@ -1,17 +1,11 @@
 ---
-name: linkedin-outreach
+name: melting-linkedin-outreach
 description: Send personalized LinkedIn connect requests. Enriches contact, verifies LinkedIn URL, crafts note, sends via Chrome extension.
 ---
 
 # LinkedIn Outreach
 
 Send a personalized LinkedIn connect request to a contact via the Chrome extension.
-
-## Usage
-
-```
-/linkedin-outreach
-```
 
 ## Prerequisites
 
@@ -51,7 +45,7 @@ get_contact(contact_id=...)
 Check if `linkedin_url` is now populated.
 
 - **If populated:** Continue to Step 4.
-- **If not populated:** Tell the user that enrichment didn't find a LinkedIn URL. They'll need to provide one manually (or update the contact with one) before proceeding.
+- **If not populated:** Tell the user that enrichment didn't find a LinkedIn URL. They'll need to provide one manually before proceeding.
 
 ### Step 4: CHECK EXTENSION
 
@@ -102,10 +96,3 @@ Confirm success or surface the error.
 | `No Connect button found` | Contact is already a 1st-degree connection | Tell user they're already connected |
 | Extension not connected | Chrome extension is not running | Ask user to open the extension |
 | No `linkedin_url` after enrichment | Apollo didn't find a LinkedIn profile | Ask user to provide the URL manually |
-
-## Source Code
-
-- LinkedIn tools: `src/melting/mcp_server/tools/linkedin_tools.py`
-- LinkedIn manager: `src/melting/core/linkedin_manager.py`
-- Extension websocket: `src/melting/infra/extension_websocket.py`
-- Extension background: `extension/src/background/linkedin-ops.js`

@@ -1,123 +1,109 @@
 ---
 name: migrations
-description: Database migration workflow. Use when adding tables, columns, or modifying schema.
+description: Use when adding tables, columns, indexes, or modifying database schema. Forward-only SQL migrations with semantic versioning. Always update both the migration file and create_database.sql.
 ---
 
 # Database Migrations
 
 STARTER_CHARACTER = 🗃️
 
-## Two Systems
+When starting, announce: "🗃️ Using MIGRATIONS skill — Writing schema migration"
 
-Melting has **two** schema systems that must stay in sync:
+## Pre-check
 
-| File | Purpose | When Used |
-|------|---------|-----------|
-| `scripts/create_database.sql` | Full current schema | Fresh installs, test DB setup |
-| `scripts/migrations/v{X}_to_v{Y}_*.sql` | Incremental changes | Production upgrades |
+1. Read `scripts/create_database.sql` header to find the current schema version
+2. Check `scripts/migrations/` for the latest migration file to confirm
 
-## Migration Workflow
+## Schema Source of Truth
 
-### Step 1: Create Migration File
+`scripts/create_database.sql` is the source of truth. Always check it before writing migrations.
 
-Create `scripts/migrations/v{current}_to_v{next}_{description}.sql`:
+## Two Files, Always
+
+Every schema change requires updating **both**:
+
+| File | Purpose | Used by |
+|------|---------|---------|
+| `scripts/migrations/v{from}_to_v{to}_{desc}.sql` | Incremental upgrade | Production (existing data) |
+| `scripts/create_database.sql` | Full current schema | Fresh installs, test DB |
+
+## Migration File Format
+
+**Naming:** `v{current}_to_v{next}_{description}.sql`
 
 ```sql
--- Migration: v2.8.0 to v2.9.0
--- Description: Add foo_column to companies
--- Date: 2026-02-15
+-- Migration: v2.16.0 to v2.17.0
+-- Description: Add status column to contacts
+-- Date: 2026-04-08
 
-ALTER TABLE companies ADD COLUMN foo_column VARCHAR(100);
+ALTER TABLE contacts ADD COLUMN status VARCHAR(20) DEFAULT 'active';
 
--- Update schema version
-UPDATE schema_version SET version = '2.9.0', updated_at = NOW();
+CREATE INDEX idx_contacts_status ON contacts(status);
 ```
 
-### Step 2: Update create_database.sql
+**Rules:**
+- **Forward-only** — no rollback, no `DROP` unless truly removing something
+- ONE migration file per version transition (duplicates cause the runner to fail)
+- Semantic versioning: increment the minor version (2.16.0 → 2.17.0)
+- SQL only — use Python migrations (`.py`) only when SQL can't do the job (data transformations requiring code logic)
+- Migrations run inside a transaction (BEGIN/COMMIT) automatically — don't add your own
+- Don't include `UPDATE schema_migrations` — the runner handles version tracking
+
+## Process
+
+### Step 1: Determine Next Version
+
+```bash
+ls scripts/migrations/ | tail -3
+```
+
+Find the latest `v{X}_to_v{Y}` file. Your new migration goes from `v{Y}` to `v{Y+1}`.
+
+### Step 2: Write Migration File
+
+Create `scripts/migrations/v{from}_to_v{to}_{description}.sql`.
+
+### Step 3: Update create_database.sql
 
 Apply the **same changes** to `scripts/create_database.sql`:
+- Add the new column/table/index in the appropriate section
+- Update the version header comment at the top
+- Add to the version history
 
-1. Add the new column/table in the appropriate section
-2. Update the version header comment
-3. Add version history entry
-
-```sql
--- Schema Version: v2.9.0
--- Last Updated: 2026-02-15
---
--- Version History:
--- v2.9.0 - Add foo_column to companies
--- v2.8.0 - ...
-```
-
-### Step 3: Reset Test Database
+### Step 4: Reset Test Database and Run Tests
 
 ```bash
+source venv/bin/activate
 ./scripts/setup_test_database.sh
-```
-
-### Step 4: Run Tests
-
-```bash
 ./tests/run_tests.sh
 ```
 
-## Migration Naming
-
-Format: `v{from}_to_v{to}_{description}.sql`
-
-Examples:
-- `v2.8.0_to_v2.9.0_add_foo_column.sql`
-- `v2.9.0_to_v2.10.0_create_bar_table.sql`
-
-**Rules:**
-- ONE migration file per version transition
-- Sequential version numbers (no gaps)
-- Lowercase, underscores in description
-
-## Production Migration
-
-```bash
-python scripts/run_migrations.py
-```
-
-This applies all pending migrations in order.
-
 ## Common Patterns
 
-### Add Column
-
 ```sql
-ALTER TABLE companies ADD COLUMN new_col VARCHAR(100);
-```
+-- Add column
+ALTER TABLE companies ADD COLUMN website VARCHAR(500);
 
-### Add Column with Default
+-- Add column with default
+ALTER TABLE jobs ADD COLUMN status VARCHAR(20) DEFAULT 'active';
 
-```sql
-ALTER TABLE companies ADD COLUMN status VARCHAR(20) DEFAULT 'active';
-```
-
-### Create Table
-
-```sql
+-- Create table (use gen_random_uuid, not uuid_generate_v4)
 CREATE TABLE new_table (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(255) NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
-```
 
-### Add Index
-
-```sql
+-- Add index
 CREATE INDEX idx_companies_domain ON companies(domain);
-```
 
-### Add Foreign Key
-
-```sql
+-- Add foreign key
 ALTER TABLE jobs ADD CONSTRAINT fk_jobs_company
     FOREIGN KEY (company_id) REFERENCES companies(id);
+
+-- Add unique constraint
+ALTER TABLE contacts ADD CONSTRAINT uq_contacts_email
+    UNIQUE (user_id, email);
 ```
 
 ## Checklist
@@ -126,4 +112,5 @@ ALTER TABLE jobs ADD CONSTRAINT fk_jobs_company
 - [ ] `create_database.sql` updated with same changes
 - [ ] Version header updated in `create_database.sql`
 - [ ] Test database reset: `./scripts/setup_test_database.sh`
-- [ ] Tests passing: `./tests/run_tests.sh`
+- [ ] Tests pass: `./tests/run_tests.sh`
+- [ ] No duplicate version transition

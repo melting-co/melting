@@ -11,8 +11,12 @@ When starting, announce: "📝 Using SYNTHESIZE skill — Converting brainstorm 
 
 ## Dependency Check
 
+### Locate Active Spec
+
+> **Locate active spec:** Read `.claude/references/locate-spec.md` for the standard pattern. Sets `${SPEC_DIR}` based on current branch.
+
 Before anything else, verify brainstorm data exists:
-- Check for `brainstorm/synthesis.md` in the spec folder
+- Check for `brainstorm/synthesis.md` in `${SPEC_DIR}`
 - Check for `brainstorm/chunks/` directory with at least one chunk file
 - If either is missing: **STOP** and tell the user: "No brainstorm data found. Run `/brainstorm` first."
 

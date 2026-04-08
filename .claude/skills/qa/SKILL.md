@@ -11,8 +11,12 @@ When starting, announce: "✅ Using QA skill — Validating implementation again
 
 ## Dependency Check
 
+### Locate Active Spec
+
+> **Locate active spec:** Read `.claude/references/locate-spec.md` for the standard pattern. Sets `${SPEC_DIR}` based on current branch.
+
 Before anything else, verify requirements exist:
-- Check for `requirements.md` in the spec folder
+- Check for `requirements.md` in `${SPEC_DIR}`
 - Verify it contains an **Acceptance Criteria** section with at least one criterion
 - If missing: **STOP** and tell the user: "No requirements.md with acceptance criteria found."
 
