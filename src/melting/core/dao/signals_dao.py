@@ -329,9 +329,9 @@ class SignalsDAO(BaseDAO):
                 param_idx += 1
 
             if source:
-                if source.lower() == "builtin":
+                if source.lower() in ("builtin", "startups_gallery"):
                     where_clauses.append(f"LOWER(s.source) LIKE ${param_idx}")
-                    params.append("builtin%")
+                    params.append(f"{source.lower()}%")
                 else:
                     where_clauses.append(f"LOWER(s.source) = LOWER(${param_idx})")
                     params.append(source)
@@ -415,9 +415,9 @@ class SignalsDAO(BaseDAO):
                 param_idx += 1
 
             if source:
-                if source.lower() == "builtin":
+                if source.lower() in ("builtin", "startups_gallery"):
                     where_clauses.append(f"LOWER(s.source) LIKE ${param_idx}")
-                    params.append("builtin%")
+                    params.append(f"{source.lower()}%")
                 else:
                     where_clauses.append(f"LOWER(s.source) = LOWER(${param_idx})")
                     params.append(source)
