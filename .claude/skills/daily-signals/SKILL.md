@@ -15,42 +15,47 @@ Unified workflow for scraping signal sources, resolving companies (with Apollo e
 
 ## Workflow
 
-### Step 1: SCRAPE
+### Step 1: SCRAPE (parallel)
 
-Run `scrape_signals.py` for each source. Activate venv first:
+Start the Cloud SQL proxy once, then run all scrapers in parallel.
 
 ```bash
 source venv/bin/activate
 ```
 
-**Hiring sources:**
+**Start proxy (if not already running):**
 ```bash
-python scripts/scrape_signals.py --source startups_gallery_jobs --days 7
-python scripts/scrape_signals.py --source builtin_nyc --days 7
-python scripts/scrape_signals.py --source builtin_sf --days 7
-python scripts/scrape_signals.py --source builtin_boston --days 7
-python scripts/scrape_signals.py --source builtin_chicago --days 7
-python scripts/scrape_signals.py --source builtin_la --days 7
-python scripts/scrape_signals.py --source builtin_austin --days 7
-python scripts/scrape_signals.py --source builtin_seattle --days 7
-python scripts/scrape_signals.py --source builtin_colorado --days 7
-python scripts/scrape_signals.py --source welcometothejungle --days 7
-python scripts/scrape_signals.py --source venturefizz --days 7
+cloud-sql-proxy melting-479219:us-central1:melting-db --port=5433 &
+PROXY_PID=$!
+sleep 2  # wait for proxy to be ready
 ```
 
-**Funding sources:**
+**Run all 13 sources in parallel** using `run_in_background` Bash calls — each scraper is independent:
+
+| Group | Sources | Method |
+|-------|---------|--------|
+| HTTP (fast) | `venturefizz`, `welcometothejungle`, `techcrunch` | No browser needed, finish in seconds |
+| Playwright | `builtin_nyc`, `builtin_sf`, `builtin_boston`, `builtin_chicago`, `builtin_la`, `builtin_austin`, `builtin_seattle`, `builtin_colorado`, `startups_gallery_jobs`, `startups_gallery_news` | Each launches its own browser |
+
+For each source, run as a background Bash command:
 ```bash
-python scripts/scrape_signals.py --source techcrunch --days 7
-python scripts/scrape_signals.py --source startups_gallery_news --days 7
+python scripts/scrape_signals.py --source <SOURCE> --days 7 2>&1
 ```
 
-Track total signals inserted vs skipped from each source's output.
+**Why this is safe:** Each scraper creates its own browser instance and DB connection pool. The Cloud SQL proxy is shared but handles concurrent connections. The `start_cloud_sql_proxy()` in the script detects the proxy is already running and skips starting its own, so no process will kill the shared proxy.
+
+Collect output from all 13 as they finish. Track inserted vs skipped per source.
+
+**After all scrapers complete**, stop the proxy:
+```bash
+kill $PROXY_PID 2>/dev/null
+```
 
 ### Step 2: RESOLVE
 
-Run the batch resolver to match signals to companies with Apollo enrichment:
+Run the batch resolver to match signals to companies with Apollo enrichment.
 
-**Ask the user for their prod user ID**, then run:
+Use the user's prod user ID (check memory for `reference_prod_user_id.md`), then run:
 ```bash
 python scripts/signal_sources/resolve_signals.py --batch-size 500 --user-id <USER_ID>
 ```

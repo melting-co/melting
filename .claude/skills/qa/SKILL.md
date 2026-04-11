@@ -39,14 +39,12 @@ For each acceptance criterion:
    - **Partial**: criterion is partially satisfied
 4. Note evidence or reasoning for the assessment
 
-### Step 3: Review Deviations (if applicable)
+### Step 3: Review Findings (if applicable)
 
-If `deviations.md` exists in the spec folder:
-1. Read all deviation entries
-2. For each deviation:
-   - Assess impact on acceptance criteria
-   - Flag which deviations need spec updates
-   - Note whether the deviation was justified
+If `review_findings.md` exists in the spec folder (written by `/review`):
+1. Read all findings
+2. For any that affect acceptance criteria, note the impact
+3. Flag any open critical/high findings as blockers
 
 ### Step 4: Generate QA Report
 
@@ -60,28 +58,35 @@ If `deviations.md` exists in the spec folder:
 |---|-----------|--------|-------|
 | 1 | [criterion text] | Met/Not met/Partial | [evidence or reasoning] |
 
-**Deviations Review table** (if deviations exist):
-
-| ID | Description | Impact | Action |
-|----|-------------|--------|--------|
-| DEV-001 | [description] | [low/medium/high] | [spec update needed / no action / needs fix] |
+**Review Findings** (if `review_findings.md` exists):
+- Summarize open findings by severity and whether they block shipping
 
 **Test Coverage:**
 - Summarize unit, integration, and manual testing status
 
 **Summary:**
 - Count of met/not met/partial criteria
-- Count of deviations and their severity
+- Count of open review findings by severity
 - Overall recommendation: **Ship** / **Ship with caveats** / **Needs work**
 
 **Action Items:**
 - List specific items for any not-met or partial criteria
-- List spec updates needed from deviations
+- List open review findings that need resolution
 
-### Step 5: Present Results
+### Step 5: Log QA Session
+
+Write a session log to `${SPEC_DIR}/qa_debug_sessions/NNN_description.md` capturing:
+- What was investigated and how (commands run, files checked, behavior observed)
+- Key decisions made during validation
+- Bugs found and fixes applied
+- Open questions or items deferred
+
+Use sequential numbering (001, 002, ...) based on existing files in the directory. This log preserves QA context across sessions — the qa_report is the verdict, the session log is the evidence.
+
+### Step 6: Present Results
 
 - Show the complete QA report
-- Highlight any blockers (not-met criteria, high-impact deviations)
-- Announce: "✅ QA report written to qa_report.md"
+- Highlight any blockers (not-met criteria, critical/high review findings)
+- Announce: "✅ QA report written to qa_report.md, session logged to qa_debug_sessions/"
 - If all criteria met: "Recommendation: Ship"
 - If issues remain: "Recommendation: Needs work — see action items"

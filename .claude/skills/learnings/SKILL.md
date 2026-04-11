@@ -85,10 +85,21 @@ For each approved pattern:
 
 2. Note patterns NOT promoted (and why) for future reference
 
-### Step 6: Summary
+### Step 6: Surface Where Patterns Should Land
+
+For each promoted pattern, determine where it should be applied. Not everything belongs in CLAUDE.md — patterns may point to improvements in:
+
+- **Skills** (`.claude/skills/*/SKILL.md`) — if a pattern is about a specific workflow doing something wrong or missing a step
+- **Subagents** (`.claude/agents/*.md`) — if a pattern reveals a reviewer missing a class of issue, or a builder repeating a mistake
+- **Rules** (`.claude/rules/*.md`) — if a pattern is a universal constraint that should be always-loaded
+- **CLAUDE.md** — only for top-level conventions that don't fit a more specific location
+
+Present each recommendation: "This pattern should update **{target file}** because {reason}." Wait for user approval before making changes.
+
+### Step 7: Summary
 
 Announce:
 - Total raw learnings analyzed: N
 - Candidate patterns found: N
 - Patterns promoted: N
-- Suggest: "Promoted patterns are in `learnings/patterns/`. Reference them in CLAUDE.md for automatic loading."
+- Config updates suggested: N (skills/agents/rules/CLAUDE.md)

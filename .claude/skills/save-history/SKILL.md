@@ -1,6 +1,6 @@
 ---
 name: save-history
-description: Use at ~60% context usage, before starting a new chat, or after completing significant work. Saves session summary and extracts learnings so future sessions can pick up where this one left off.
+description: Use at around ~50% context usage, before starting a new chat, or after completing significant work. Saves session summary and extracts learnings so future sessions can pick up where this one left off.
 ---
 
 # Save Session History

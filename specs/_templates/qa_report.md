@@ -8,10 +8,9 @@
 | # | Criterion | Status | Notes |
 |---|-----------|--------|-------|
 
-## Deviations Review
+## Review Findings
 
-| ID | Description | Impact | Action |
-|----|-------------|--------|--------|
+If `review_findings.md` exists in the spec folder, summarize open findings here.
 
 ## Test Coverage
 
@@ -22,7 +21,7 @@
 ## Summary
 
 - **Acceptance criteria:**
-- **Deviations:**
+- **Review findings:**
 - **Recommendation:**
 
 ## Action Items

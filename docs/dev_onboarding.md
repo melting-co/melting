@@ -37,7 +37,7 @@ cd frontend && npm install && cd ..
 ./scripts/run_dev_server.sh
 ```
 
-The app runs at http://localhost:8000
+Ports are auto-detected — check the script output for actual URLs (defaults: backend 8000, frontend 5174).
 
 ## Environment Variables
 
@@ -111,17 +111,15 @@ Tests use a separate database (`melting_test`) that's created automatically:
 ./scripts/run_dev_server.sh
 ```
 
-This starts:
-- Backend API at http://localhost:8000
-- Frontend dev server at http://localhost:5173 (proxied through backend)
+This starts backend + frontend with auto-detected ports (defaults: 8000, 5174). Multiple worktrees can run simultaneously — each gets its own ports.
 
-### With MCP Server (for Claude Desktop)
+### Full Stack (with scraper + MCP tunnel)
 
 ```bash
-MCP_USER_ID=<your-user-id> ./scripts/run_dev_server.sh --mcp-dev
+./scripts/run_dev_server.sh --with-scraper --with-tunnel --mcp-dev
 ```
 
-The MCP endpoint is available at http://localhost:8000/mcp
+This also starts the scraper service and a cloudflare tunnel, then updates Claude Desktop's MCP config automatically.
 
 ### Running Services Separately
 

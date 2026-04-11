@@ -1,4 +1,0 @@
-- Use `/save-history` at ~60% context to preserve session state before starting a new chat
-- Delegate exploration to scout subagents (codebase searches) and research to researcher subagents (web searches, doc evaluation) to keep main context clean
-- One task per builder subagent for focused execution
-- Save key decisions and rationale — future sessions need the "why", not just the "what"

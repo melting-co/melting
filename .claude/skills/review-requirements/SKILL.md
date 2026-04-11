@@ -80,4 +80,4 @@ For each change the user requests:
 
 - Update the `Status` field in `requirements.md` from "Draft" to "Approved"
 - Announce: "🔍 Requirements approved. Status updated to Approved."
-- Suggest: "Run `/spec-driven-dev` to proceed with design and tasks."
+- Suggest: "Run `/design` to proceed with the design doc."

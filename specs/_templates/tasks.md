@@ -6,10 +6,36 @@
 
 ## Task 1: [Short Description]
 
-**Files to change:** `src/...`
-**Tests:** What to test and where
-**Acceptance criteria:**
+**Skill:** `/skill-name`
+**Depends on:** None | Task N
+**Estimated context:** light | medium | heavy
+
+### Description
+2-3 sentences. What to build and why.
+
+### Files to Change
+- `path/to/file.py` — what changes
+- `path/to/test_file.py` — what to test
+
+### Acceptance Criteria
 - [ ] Criterion 1
 - [ ] Criterion 2
-**Dependencies:** None | Task N
-**Notes:** Any implementation hints
+
+### Notes
+Implementation hints, patterns to match, docs to read.
+
+---
+
+## Build Order
+
+### Phase 1 (parallel)
+- Task 1
+
+### Phase 2 (after Phase 1)
+- Task 2
+
+## Criteria Coverage
+
+| Acceptance Criterion | Covered By |
+|---------------------|------------|
+| {criterion from requirements} | Task N |

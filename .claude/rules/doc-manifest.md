@@ -1,3 +1,7 @@
-Before starting any implementation work, check `agent_docs/index.md` to identify which convention docs are relevant to your task. Only read the docs that directly apply — do not read all of them. Loading irrelevant docs bloats the context window and distracts from the task.
+Before starting work, load context in two steps:
 
-If `agent_docs/index.md` doesn't exist yet, proceed with best practices and suggest creating convention docs after.
+1. **Spec context** — find `${SPEC_DIR}` via `.claude/references/locate-spec.md`. Read the spec files relevant to your task (see CLAUDE.md "Current Work" for the mapping). Skip if no spec folder exists and this is ad-hoc work.
+
+2. **Convention docs** — check `agent_docs/index.md` to identify which docs apply to your task. Only read what's directly relevant — loading everything bloats context.
+
+Do not start implementation without completing both steps.

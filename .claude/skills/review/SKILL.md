@@ -1,6 +1,6 @@
 ---
 name: review
-description: Use before creating a PR. Dispatches reviewer subagents (logic, quality, security, perf) in parallel against the branch diff, collects findings, and presents a summary with severity ratings.
+description: Use before creating a PR or mid-implementation for a conformance check. Dispatches reviewer subagents (spec, quality, security) in parallel against the branch diff, collects findings, and presents a summary with severity ratings.
 ---
 
 # Code Review
@@ -22,12 +22,11 @@ Get the list of changed files and a summary of what changed.
 
 ## Step 2: Dispatch Reviewer Agents
 
-Launch all 4 reviewer agents in parallel using the Agent tool. Pass each agent the list of changed files and a summary of the changes.
+Launch all 3 reviewer agents in parallel using the Agent tool. Pass each agent the list of changed files and a summary of the changes.
 
-1. **reviewer-logic** — implementation correctness, missing edge cases, spec compliance
-2. **reviewer-quality** — DRY, naming, test quality, readability, Melting anti-patterns
+1. **reviewer-spec** — spec conformance: acceptance criteria coverage, scope creep, API contract drift, design divergence, layer violations
+2. **reviewer-quality** — code health: DRY, naming, readability, Melting anti-patterns, N+1 queries, blocking I/O, resource leaks, performance
 3. **reviewer-security** — OWASP top 10, SQL injection, auth, input validation, data exposure
-4. **reviewer-perf** — N+1 queries, blocking I/O, resource leaks, missing indexes
 
 ## Step 3: Run Linters
 
@@ -43,7 +42,7 @@ python scripts/linting/lint_claude_principles.py
 
 ## Step 4: Collect & Categorize Findings
 
-Collect findings from all 4 reviewers + linters. Categorize each by severity:
+Collect findings from all 3 reviewers + linters. Categorize each by severity:
 
 | Severity | Meaning |
 |----------|---------|
@@ -61,10 +60,9 @@ Show in conversation:
 
 | Reviewer | Critical | High | Medium | Low |
 |----------|----------|------|--------|-----|
-| Logic    | 0        | 0    | 0      | 0   |
+| Spec     | 0        | 0    | 0      | 0   |
 | Quality  | 0        | 0    | 0      | 0   |
 | Security | 0        | 0    | 0      | 0   |
-| Perf     | 0        | 0    | 0      | 0   |
 | Linters  | 0        | 0    | 0      | 0   |
 
 Verdict: Ship / Ship with caveats / Needs work
@@ -73,6 +71,39 @@ Verdict: Ship / Ship with caveats / Needs work
 For Critical and High findings, list each with file:line, description, and suggested fix.
 
 For Medium and Low, list as one-liners.
+
+## Step 6: Save Findings to Spec Folder
+
+> **Locate active spec:** Read `.claude/references/locate-spec.md` for the standard pattern. Sets `${SPEC_DIR}` based on current branch.
+
+If a spec folder exists, write findings to `${SPEC_DIR}/review_findings.md`:
+
+```markdown
+# Review Findings
+
+**Date:** {DATE}
+**Branch:** {branch}
+**Files reviewed:** {N}
+**Verdict:** {Ship / Ship with caveats / Needs work}
+
+## Critical
+- {description} — {file:line}
+
+## High
+- {description} — {file:line}
+
+## Medium
+- {description} — {file:line}
+
+## Low
+- {description} — {file:line}
+```
+
+Skip empty severity sections. This file is read by `/qa` and `spec-loader` for context.
+
+## Step 7: Update Docs
+
+Run `/update-docs` to sync `agent_docs/`, `CLAUDE.md`, and `README.md` with any code changes on the branch. Skip this step if running `/review` mid-implementation (not pre-PR).
 
 ## Verdict Criteria
 

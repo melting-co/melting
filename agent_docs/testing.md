@@ -17,7 +17,7 @@
 
 ## Test Database
 
-Tests use `melting_test_v2` (separate from `melting_db`).
+Tests use `melting_test_v2` (separate from `melting_db_v2`).
 
 ```bash
 ./scripts/setup_test_database.sh  # Create/recreate test database
@@ -34,6 +34,8 @@ Tests are categorized using markers defined in `pytest.ini`:
 | `unit` | Pure logic tests - validation, data transformation, no DB | <10ms |
 | `integration` | Database tests - DAOs, managers, routes with DB access | <500ms |
 | `smoke` | External API tests - Apollo, Gmail, Scraper | Variable |
+| `e2e` | End-to-end tests | Variable |
+| `slow` | Long-running tests | Variable |
 
 ### Using Markers
 
@@ -72,13 +74,21 @@ pytest -m "not smoke"   # Everything except smoke tests
 
 ```
 tests/
-├── integration/                    # All tests
+├── unit/                           # Pure logic tests (no DB)
+│   ├── test_event_bus.py
+│   ├── test_capture_manager.py
+│   ├── test_outreach_manager.py
+│   └── ...
+├── integration/                    # Database tests
 │   ├── test_*_dao.py               # DAO tests
 │   ├── test_*_manager.py           # Manager tests
 │   ├── test_*_routes.py            # Route tests
 │   └── ...
+├── smoke/                          # External API tests
+│   └── test_real_apis.py
 ├── fitness_functions/              # Architectural fitness tests
 │   └── test_outreach_boundary.py   # Module import verification
+├── fakeapi/                        # Fake API server infrastructure
 ├── conftest.py                     # Shared fixtures
 └── run_tests.sh                    # Test runner
 ```
@@ -152,17 +162,39 @@ async def test_invalid_status_raises_error(test_user, test_job):
 | `test_job` | Creates test job (requires `test_company`) |
 | `test_contact` | Creates test contact (requires `test_company`) |
 
+### Outreach Fixtures
+
+| Fixture | Purpose |
+|---------|---------|
+| `test_sequence` | Creates test sequence (requires `test_user`, `test_company`) |
+| `test_template` | Creates test template (requires `test_user`) |
+| `test_sequence_with_template` | Sequence with template-linked steps |
+
 ### Tracking Fixtures
 
 | Fixture | Purpose |
 |---------|---------|
 | `tracked_job` | Creates tracked job (requires `test_user`, `test_job`) |
+| `tracked_contact` | Creates tracked contact (requires `test_user`, `test_contact`) |
 
-### HTTP Fixtures
+### Multi-User Fixtures
+
+| Fixture | Purpose |
+|---------|---------|
+| `second_user` | Second user for isolation tests |
+| `second_job` | Second job for multi-entity tests |
+| `user_with_gmail` | User with Gmail OAuth configured |
+| `contact_with_email` | Contact with verified email |
+| `contact_without_email` | Contact without email (LinkedIn only) |
+
+### HTTP & Mock Fixtures
 
 | Fixture | Purpose |
 |---------|---------|
 | `client` | Async HTTP client (ASGI transport, no server needed) |
+| `fake_api_server` | Fake external API server for smoke tests |
+| `mock_channel_auth` | Mock channel authentication |
+| `mock_channel_send` | Mock channel send operations |
 
 ## Debugging Failed Tests
 
@@ -186,6 +218,21 @@ tail -50 logs/test_server.log
 | Missing await | Add `await` before async calls |
 | Wrong database | Tests use `melting_test_v2` |
 | Stale schema | Run `./scripts/setup_test_database.sh` |
+
+## Test Philosophy
+
+**A good test proves the system behaves correctly. A bad test proves the code was written.**
+
+Tests should verify **observable behavior** — what the system does, not how it does it. If you can refactor the internals without breaking any test, your tests are testing the right thing.
+
+Before writing a test, ask: **"If the code had a bug, would this test catch it?"**
+
+### What NOT to Test
+
+- Don't assert mocks were called — assert the *result* instead
+- Don't test framework behavior (Pydantic validation, FastAPI routing)
+- Don't test getters/setters unless they have logic
+- Don't test private methods directly — test through the public interface
 
 ## Best Practices
 

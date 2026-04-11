@@ -63,14 +63,11 @@ Every task should specify which skill the implementing agent should use:
 | Task Type | Skill | Notes |
 |-----------|-------|-------|
 | Database schema changes | `/migrations` | Forward-only, backfills in same file |
-| Queries, DAO methods | `/dao-patterns` | Transactions, atomicity, BaseDAO |
-| API endpoints | `/api-endpoints` | Thin routes, manager delegation |
-| Complex backend logic | `/tdd` | Test-first for complex code |
+| DAO methods, API endpoints, backend logic | `/tdd` | Test-first for complex code |
 | Simple backend code | `/test` | Write code, then tests |
 | Frontend components | `/frontend` | React + TypeScript patterns |
 | Dev scripts/tooling | `/dev-script` | Bash or Python |
 | MCP tools | `/mcp-tool` | FastMCP patterns |
-| Scraper work | `/scraper-service` | ATS connectors, webhooks |
 
 ### Step 4: Write tasks.md
 

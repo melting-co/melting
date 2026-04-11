@@ -3,8 +3,8 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'path';
 
-// Backend port: use VITE_API_PORT env var if set, otherwise default to 8000
 const apiPort = process.env.VITE_API_PORT || '8000';
+const devPort = process.env.VITE_DEV_PORT ? parseInt(process.env.VITE_DEV_PORT) : 5174;
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -17,7 +17,7 @@ export default defineConfig({
     outDir: 'build',
   },
   server: {
-    port: 5174, // Different port from V1 frontend
+    port: devPort,
     proxy: {
       '/api': {
         target: `http://localhost:${apiPort}`,

@@ -34,7 +34,6 @@ specs/{issue-name}/
 ├── requirements.md
 ├── design.md
 ├── tasks.md
-├── deviations.md
 ├── sessions/
 └── qa_debug_sessions/
 ```
@@ -45,11 +44,10 @@ Triggered by: `fix-*`, `update-*`, or when the user says it's simple.
 
 ```
 specs/{issue-name}/
-├── deviations.md
 └── sessions/
 ```
 
-Light specs skip brainstorm, requirements, design, and tasks — just track sessions and deviations. If a light spec turns out to be complex, the user can ask to upgrade it to full.
+Light specs skip brainstorm, requirements, design, and tasks — just track sessions. If a light spec turns out to be complex, the user can ask to upgrade it to full.
 
 ## Workflow
 
@@ -102,20 +100,6 @@ mkdir -p specs/{issue-name}/sessions
 cp specs/_templates/requirements.md specs/{issue-name}/
 cp specs/_templates/design.md specs/{issue-name}/
 cp specs/_templates/tasks.md specs/{issue-name}/
-cp specs/_templates/deviations.md specs/{issue-name}/
-```
-
-**Light spec:**
-```bash
-cp specs/_templates/deviations.md specs/{issue-name}/
-```
-
-If `specs/_templates/deviations.md` doesn't exist, create a minimal one:
-```markdown
-# Deviations
-
-| ID | Date | Description | Reason | Impact |
-|----|------|-------------|--------|--------|
 ```
 
 ### Step 7: Update Template Placeholders
@@ -135,7 +119,6 @@ Files created:
 - specs/{issue-name}/requirements.md
 - specs/{issue-name}/design.md
 - specs/{issue-name}/tasks.md
-- specs/{issue-name}/deviations.md
 - specs/{issue-name}/sessions/ (empty)
 - specs/{issue-name}/qa_debug_sessions/ (empty)
 - specs/{issue-name}/brainstorm/chunks/ (empty)
@@ -143,7 +126,7 @@ Files created:
 Next steps:
 1. Use /brainstorm to explore the problem space
 2. Use /synthesize to convert brainstorm into requirements.md
-3. Use /spec-driven-dev to create design.md, then /tasks to decompose
+3. Use /design to create design.md, then /tasks to decompose
 ```
 
 **Light spec output:**
@@ -151,12 +134,10 @@ Next steps:
 📁 Created light spec: specs/{issue-name}/ (branch: {issue-name})
 
 Files created:
-- specs/{issue-name}/deviations.md
 - specs/{issue-name}/sessions/ (empty)
 
 Next steps:
-1. Start working — log deviations as you go
-2. Use /save-history when done or at 60% context
+1. Start working — use /save-history when done or at 60% context
 ```
 
 ## Naming Conventions
@@ -173,7 +154,7 @@ Next steps:
 
 **Full spec workflow:**
 1. `/brainstorm` → `/synthesize` → `/review-requirements`
-2. `/spec-driven-dev` (design) → `/review-design`
+2. `/design` → `/review-design`
 3. `/tasks` → implement with mapped skills
 4. `/review` → `/update-docs` → PR
 

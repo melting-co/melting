@@ -13,9 +13,7 @@ When starting, announce: "🌐 Using QA-BROWSER skill — Testing in the browser
 
 1. Verify Playwright MCP is available (check for `mcp__playwright__` tools)
 2. If no browser MCP is configured: **STOP** and tell the user to set one up first
-3. Confirm dev servers are running:
-   - Frontend: `http://localhost:5174` (Vite, proxies `/api` to backend)
-   - Backend: `http://localhost:8000` (FastAPI)
+3. Confirm dev servers are running (`./scripts/run_dev_server.sh`). Ports auto-detect — check the script output or `logs/server.log` for actual ports (defaults: backend 8000, frontend 5174).
 4. If targeting a different URL (staging, prod), confirm with the user
 
 ## Authentication
@@ -24,7 +22,7 @@ Most Melting pages are protected — unauthenticated users get redirected to `/l
 
 ### Login Flow
 
-1. Navigate to `http://localhost:5174/login`
+1. Navigate to the frontend URL (default `http://localhost:5174/login`)
 2. Fill email and password fields
 3. Click "Continue"
 4. Wait for redirect to the app
@@ -118,7 +116,7 @@ Save findings to a file:
 ## Recommendation: Ship / Ship with Fixes / Block
 ```
 
-Write this to the spec folder's `qa_report.md` or `logs/qa_browser_YYYY-MM-DD.md`.
+Write this to `${SPEC_DIR}/qa_debug_sessions/NNN_browser-qa-description.md` (sequential numbering based on existing files).
 
 ## Process
 
@@ -134,7 +132,11 @@ Write this to the spec folder's `qa_report.md` or `logs/qa_browser_YYYY-MM-DD.md
 - Phase 3 for any visual/layout change
 - Phase 4 for any new interactive elements
 
-### Step 3: Report
-- Write findings to file (not the conversation)
+### Step 3: Log Session
+
+Write the full browser QA report to `${SPEC_DIR}/qa_debug_sessions/NNN_browser-qa-description.md`. This preserves what was tested, what passed/failed, and any screenshots taken.
+
+### Step 4: Report
 - Summarize verdict in conversation: Ship / Ship with Fixes / Block
 - List blockers if any
+- Announce: "🌐 Browser QA logged to qa_debug_sessions/"
