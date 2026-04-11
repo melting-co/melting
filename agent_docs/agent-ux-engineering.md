@@ -1,144 +1,109 @@
-# AI Agent UX Engineering Guide
+# Melting AI Layer — Design Principles
 
-A comprehensive guide for QA, improving, and maintaining the Melting AI agent system (Claude + MCP + Skills).
+Guidelines for building and maintaining the MCP tools, skills, and workflows that make Melting's AI agent experience reliable.
 
-## What This Work Is About
+## Tool Design
 
-You're working on **AI Agent UX Engineering** — the discipline of making AI agents reliable, intuitive, and efficient. This involves:
+MCP tools are the atomic operations Claude uses to interact with Melting. They live in `src/melting/mcp_server/tools/`.
 
-1. **QA & Testing**: Finding bugs, edge cases, and UX friction in the agent experience
-2. **Skill Engineering**: Improving the prompt-based workflows that guide Claude's behavior
-3. **Tool Optimization**: Improving MCP tool docstrings, error handling, and response design
-4. **Context Window Management**: Minimizing token usage while preserving necessary context
+### Docstring Contract
 
-This is a blend of **prompt engineering**, **developer experience (DX)**, and **QA** — applied to AI systems.
+Every tool docstring must answer three questions for Claude:
 
----
-
-## System Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        Claude Desktop / Claude Code             │
-│              (LLM with skills, context window, tools)           │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-              ┌───────────────┼───────────────┐
-              ▼               ▼               ▼
-     ┌─────────────┐   ┌─────────────┐   ┌─────────────┐
-     │   Skills    │   │  MCP Tools  │   │  Subagents  │
-     │ (.claude/)  │   │ (31 tools)  │   │ (3 agents)  │
-     └─────────────┘   └─────────────┘   └─────────────┘
-              │               │               │
-              └───────────────┼───────────────┘
-                              ▼
-                    ┌─────────────────┐
-                    │  FastAPI Backend │
-                    │   (Managers)     │
-                    └─────────────────┘
-```
-
-### Three Layers to Understand
-
-| Layer | What It Does | Where It Lives |
-|-------|--------------|----------------|
-| **Skills** | High-level workflows and procedures | `.claude/skills/*/SKILL.md` |
-| **MCP Tools** | Atomic operations (CRUD, search, discovery) | `src/melting/mcp_server/tools/` |
-| **Context Management** | Session persistence, subagent delegation | `.claude/agents/`, `specs/` |
-
----
-
-## The MCP Server (31 Tools)
-
-### Location
-`src/melting/mcp_server/`
-
-### Tool Categories
-
-| Category | Tools | Purpose |
-|----------|-------|---------|
-| **Company** | 10 | Search, track, reports, news, signals |
-| **Job** | 8 | Track, discover, get details, save |
-| **Contact** | 6 | Track, enrich, discover, conversations |
-| **Outreach** | 5 | Templates, drafts, email, sequences |
-| **Signal** | 6 | Funding/hiring signals, hot companies |
-| **Application** | 8 | Form filling, resumes, cover letters |
-| **User** | 3 | Profile, resume text, preferences |
-
-### Key Files
-
-| File | Purpose |
-|------|---------|
-| `app.py` | Server setup, middleware, error handling |
-| `auth.py` | Authentication (`get_current_user_id`) |
-| `tools/*.py` | Tool implementations |
-| `models/*.py` | Response models (what Claude sees) |
-| `validation/` | Input validation, size limits |
-| `README.md` | Architecture documentation |
-
-### Tool Anatomy
+1. **What does this do?** — One-line summary
+2. **How do I use it?** — WORKFLOW section with numbered steps (for multi-step operations)
+3. **What should I watch out for?** — IMPORTANT section for constraints, prerequisites, credit usage
 
 ```python
 @mcp.tool
-async def search_companies(
-    query: Annotated[str, Field(description="Company name or keywords")],
-    include_apollo: Annotated[bool, Field(description="Search Apollo API")] = False,
-    user_id: str = Depends(get_current_user_id),  # Hidden from Claude
-) -> CompanyListResult:
+async def discover_contacts(
+    company_id: Annotated[str, Field(description="Company UUID")],
+    ...
+) -> ContactListResult:
     """
-    Search for companies by name or keywords.
+    Search Apollo for contacts at a company.
 
     WORKFLOW:
-    1. Search local database first
-    2. If include_apollo=True, also search Apollo API (uses credits)
+    1. Checks if contacts were already discovered (returns cached if recent)
+    2. Searches Apollo API (uses credits)
+    3. Saves contacts to database
 
-    IMPORTANT: Results are sorted by relevance. Use get_company for full details.
+    IMPORTANT: Uses Apollo API credits. Check get_company first — if contacts
+    were recently discovered, no need to call this again.
     """
-    results = await company_manager.search(query, limit=20, include_apollo=include_apollo)
-    return CompanyListResult(companies=[CompanySummary.from_result(r) for r in results])
 ```
 
-### What Makes a Good Tool Docstring
+### Parameter Clarity
 
-1. **One-line summary** — What does this tool do?
-2. **WORKFLOW section** — Numbered steps for multi-step operations
-3. **IMPORTANT section** — Constraints, edge cases, prerequisites
-4. **Parameter descriptions** — Clear via `Field(description="...")`
-5. **Return type hints** — Explicit Pydantic models
+- Use `Field(description="...")` on every parameter — this is what Claude reads to decide what to pass
+- Description should state what the value represents, not just the type
+- Default values should be the common case so Claude doesn't have to specify them
 
----
+### Response Design
 
-## The Skills System (24 Skills)
+Responses directly impact context window usage. Every field Claude doesn't need is wasted tokens.
 
-### Location
-`.claude/skills/*/SKILL.md`
+- Return only fields Claude needs for the next decision
+- Use summary models for lists, detail models for single items
+- Include `next_steps` or `hint` fields when the tool result implies a follow-up action
+- Pagination: return `total_count` so Claude knows if there's more
 
-### Skill Categories
+### Error Surfacing
 
-**Workflow & Planning:**
-- `/brainstorm` — 3-phase exploration (discussion → exploration → evaluation)
-- `/spec-driven-dev` — Requirements → design → tasks pipeline
-- `/new-issue` — Create spec folder for new work
-- `/synthesize` — Convert brainstorm to requirements
-- `/review-requirements`, `/review-design` — User approval gates
+Claude can only recover from errors it understands. MCP tool errors must be:
 
-**Implementation:**
-- `/tdd` — Test-driven development workflow
-- `/fix` — Debug and fix bugs
-- `/debugging` — Error analysis
-- `/refactoring` — Code improvements
+- **Specific** — "Company not found" not "Operation failed"
+- **Actionable** — tell Claude what to do next ("Try search_companies first")
+- **Typed** — use the exception hierarchy (`ValidationException` for bad input, `ResourceNotFoundException` for missing entities) so the error category is clear
 
-**Patterns:**
-- `/api-endpoints` — FastAPI route patterns
-- `/dao-patterns` — Database access patterns
-- `/exception-handling` — Exception usage
-- `/code-quality` — Anti-patterns reference
+Raise exceptions instead of returning error dicts. The middleware in `app.py` converts Melting exceptions to `ToolError` with user-safe messages. Some tools still return `{"error": "..."}` dicts — these should be migrated to exceptions.
 
-**QA & Validation:**
-- `/qa` — Post-implementation validation
-- `/deviation` — Log spec divergences
+## Tool Consistency
 
-### Skill Anatomy
+### Category Structure
+
+Tools are organized by domain. Each domain follows the same CRUD+ pattern:
+
+| Pattern | Convention | Example |
+|---------|-----------|---------|
+| List tracked | `get_tracked_{entities}` | `get_tracked_jobs` |
+| Get single | `get_{entity}` | `get_job` |
+| Create/track | `create_{entity}` or verb | `create_company`, `schedule_interview` |
+| Update | `update_{entity}` | `update_contact` |
+| Delete | `delete_{entity}` | `delete_task` |
+| Discovery | `discover_{entities}` | `discover_contacts` |
+| Company-scoped | `get_company_{entities}` | `get_company_jobs` |
+
+### Naming
+
+- Tool names are `snake_case` verbs: `get_`, `create_`, `update_`, `delete_`, `save_`, `send_`, `discover_`, `search_`
+- Parameters use the same names across tools: `company_id`, `job_id`, `contact_id`, `user_id`
+- Status/enum values are consistent: job status is always `saved/applied/interviewing/offer/rejected/withdrawn`
+
+### Two-Step Context/Save Pattern
+
+For AI-generated content (resumes, cover letters, reports), tools follow a consistent two-step flow:
+
+1. `get_{thing}_context` — returns all inputs Claude needs to generate content
+2. `save_{thing}` — validates and persists what Claude produced
+
+This keeps generation in Claude's hands (better quality) while keeping validation in the backend (consistency).
+
+## Skill Design
+
+Skills are prompt-based workflows in `.claude/skills/*/SKILL.md` that guide Claude through multi-step processes using MCP tools.
+
+### When to Create a Skill
+
+Create a skill when a workflow:
+- Has 3+ steps that must happen in order
+- Needs specific MCP tools called in sequence
+- Would otherwise require the user to prompt each step manually
+- Benefits from phase gates (checkpoints before proceeding)
+
+Don't create a skill for one-off operations or simple CRUD — the tools handle those directly.
+
+### Skill Structure
 
 ```markdown
 ---
@@ -150,95 +115,47 @@ model: haiku                      # Optional model preference
 
 # Skill Title
 
-STARTER_CHARACTER = 🎯
+## Phase 1: [Gather Context]
+[What to read/fetch before acting]
 
-When starting, announce: "[emoji] Using [SKILL NAME] skill"
+### Gate: [What must be true before Phase 2]
 
-## Phase 1: [Phase Name]
+## Phase 2: [Execute]
+[What to do with the context]
 
-[Instructions for this phase]
+### Gate: [What must be true before Phase 3]
 
-### Gate Question
-[How to know when to advance to next phase]
-
-## Phase 2: [Phase Name]
-...
+## Phase 3: [Verify]
+[How to confirm the work is correct]
 ```
 
-### What Makes a Good Skill
+### Skill Principles
 
-1. **Clear phases** — Discrete steps with explicit gates
-2. **Dependency checks** — Verify prerequisite files exist
-3. **Templates** — Provide structure for outputs
-4. **Verification steps** — Don't mark complete without proof
-5. **Context awareness** — Reference spec folders, sessions
+- **Phases have gates** — explicit conditions that must hold before advancing
+- **Check dependencies first** — verify prerequisite files/data exist before doing work
+- **Produce artifacts** — skills write to `specs/` or other durable locations, not just conversation
+- **End with verification** — never mark complete without proving correctness
 
----
+## Context Efficiency
 
-## Context Window Management
+The AI layer's biggest constraint is context window size. Every tool response, skill prompt, and error message consumes tokens.
 
-### The Problem
-LLM reasoning degrades around 3,000 tokens. You need strategies to keep context lean while preserving necessary information.
+### Tool Response Sizing
 
-### Our Solutions
+| Situation | Approach |
+|-----------|----------|
+| List of entities | Return summary fields only (id, name, status) |
+| Single entity detail | Return full fields |
+| Search results | Cap at 10-20 results, include total count |
+| Large text (resume, report) | Truncate or paginate |
 
-#### 1. Spec Folder System
-All work is organized in `specs/{issue}/`:
+### Skill Prompts
 
-```
-specs/issue-name/
-├── requirements.md    # What we're building
-├── design.md         # How we're building it
-├── tasks.md          # Checklist of work items
-├── deviations.md     # Changes from spec
-├── sessions/         # Implementation session logs
-└── brainstorm/       # Planning artifacts
-```
+- Keep skill files under 150 lines — longer skills should be split
+- Reference external docs by path instead of inlining content
+- Use templates for outputs so Claude doesn't have to invent structure
 
-**Why it helps:** Instead of keeping everything in context, Claude can read the relevant spec files on demand.
-
-#### 2. Session Persistence
-At ~70% context usage, save progress to `specs/{issue}/sessions/`:
-
-```markdown
-# Session: Implement Cache Layer
-**Date:** 2025-03-07
-**Branch:** feature/cache
-
-## Summary
-Implemented Redis cache layer for job listings.
-
-## Key Decisions
-- Chose Redis over Memcached for persistence
-- TTL set to 1 hour for job data
-
-## Open Questions
-- How to handle cache invalidation on job updates?
-
-## Next Steps
-- [ ] Add cache invalidation
-- [ ] Write integration tests
-```
-
-**Why it helps:** Session files are 40-128 lines vs. thousands of tokens in raw conversation.
-
-#### 3. Subagent Delegation
-Three custom agents offload focused work:
-
-| Agent | Purpose | Use When |
-|-------|---------|----------|
-| `spec-loader` | Load spec files, return briefing | Resuming work on an issue |
-| `pre-commit-reviewer` | Check staged changes for anti-patterns | Before committing |
-| `pr-writer` | Generate PR description from specs | Creating pull requests |
-
-**Why it helps:** Main context stays clean; subagents handle focused research.
-
-#### 4. Observation Masking (External Pattern)
-Instead of summarizing tool outputs (expensive), mask old outputs with placeholders. Recent research shows masking often outperforms summarization.
-
----
-
-## QA Checklist
+## QA Checklists
 
 ### MCP Tool QA
 
@@ -251,19 +168,19 @@ For each tool, verify:
   - Parameter descriptions clear?
 
 - [ ] **Error handling**
-  - Returns appropriate error type on failure?
-  - Error messages are user-safe (no internal details)?
+  - Returns appropriate exception type on failure?
+  - Error messages are actionable (not generic)?
   - ValidationException for input errors?
 
 - [ ] **Response model**
   - Return type explicitly defined?
-  - Response contains only user-visible fields?
-  - Conversion methods (from_*) correct?
+  - Response contains only fields Claude needs?
+  - No unnecessary nesting or verbose structures?
 
-- [ ] **Edge cases**
-  - Empty results handled?
-  - Invalid IDs handled?
-  - Rate limiting tested?
+- [ ] **Consistency**
+  - Naming follows conventions (get_, create_, update_)?
+  - Parameters named consistently with other tools?
+  - Status values match the domain's enum?
 
 ### Skill QA
 
@@ -271,209 +188,53 @@ For each skill, verify:
 
 - [ ] **Structure**
   - YAML frontmatter complete?
-  - Clear phase boundaries?
-  - Gate questions present?
+  - Clear phase boundaries with gates?
+  - Under 150 lines?
 
 - [ ] **Dependencies**
-  - Prerequisite files checked?
-  - Spec folder created if needed?
-  - Templates referenced correctly?
+  - Prerequisite files checked before work starts?
+  - Spec folder referenced correctly?
 
 - [ ] **Outputs**
   - Files saved to correct locations?
   - Format matches templates?
-  - Session persistence working?
 
 - [ ] **UX Flow**
   - Announcement at start?
-  - Progress communicated?
+  - Progress communicated at milestones?
   - Completion clearly signaled?
 
-### Context Window QA
+## Common Issues
 
-- [ ] Session files created at ~70% usage?
-- [ ] Spec-loader returns compact briefings?
-- [ ] Subagents used for research tasks?
-- [ ] Tool responses not overly verbose?
-
----
-
-## Common Issues to Look For
-
-### MCP Tool Issues
+### Tool Issues
 
 | Issue | Symptom | Fix |
 |-------|---------|-----|
-| Missing WORKFLOW | Claude doesn't know the right order | Add numbered steps |
+| Missing WORKFLOW | Claude doesn't know the right order | Add numbered steps to docstring |
 | Unclear parameters | Claude passes wrong values | Improve Field descriptions |
 | Verbose responses | Context fills quickly | Reduce response model fields |
-| Silent failures | Tool returns empty, no error | Add explicit error responses |
+| Silent failures | Tool returns empty, no error | Raise exceptions instead of returning empty |
 | Missing prerequisites | Tool fails unexpectedly | Document in IMPORTANT section |
+| Inconsistent naming | Claude guesses wrong tool name | Follow naming conventions |
 
 ### Skill Issues
 
 | Issue | Symptom | Fix |
 |-------|---------|-----|
-| No phase gates | Claude rushes through | Add explicit gate questions |
-| Missing dependency check | Fails on missing files | Add file existence checks |
-| No verification step | Work marked done prematurely | Add "prove it works" requirement |
-| Context not saved | Progress lost between sessions | Add session save triggers |
-| Over-engineering | Simple tasks become complex | Simplify, remove unnecessary steps |
+| No phase gates | Claude rushes through steps | Add explicit gate conditions |
+| Missing dependency check | Fails on missing files | Add file existence checks in Phase 1 |
+| No verification step | Work marked done prematurely | Add "prove it works" phase |
+| Too long | Claude loses track mid-skill | Split into smaller skills or use subagents |
 
-### Context Issues
-
-| Issue | Symptom | Fix |
-|-------|---------|-----|
-| Context exhaustion | Claude forgets earlier work | Save sessions earlier |
-| Redundant reads | Same files read multiple times | Use subagents, cache context |
-| Verbose tool output | Quick context growth | Reduce response size |
-| Missing session files | Can't resume work | Enforce `/save-history` |
-
----
-
-## Improvement Opportunities
-
-### Tool Docstrings
-1. Audit all 31 tools for docstring quality
-2. Add WORKFLOW sections where missing
-3. Add IMPORTANT sections for constraints
-4. Standardize parameter description format
-
-### Response Models
-1. Review `models/*.py` for unnecessary fields
-2. Consider token-efficient summaries
-3. Split heavy responses (like `get_resume_text`)
-
-### Skills
-1. Test each skill end-to-end
-2. Verify phase gates work
-3. Check session persistence
-4. Ensure templates are up-to-date
-
-### Context Management
-1. Measure actual context usage per workflow
-2. Identify high-context operations
-3. Add observation masking where applicable
-4. Improve spec-loader efficiency
-
----
-
-## External Resources
-
-### MCP Protocol
-- [MCP Specification (Nov 2025)](https://modelcontextprotocol.io/specification/2025-11-25)
-- [MCP Best Practices Guide](https://modelcontextprotocol.info/docs/best-practices/)
-- [Tool Output Schemas (June 2025)](https://auth0.com/blog/mcp-specs-update-all-about-auth/)
-
-### Context Engineering
-- [Anthropic: Effective Context Engineering for AI Agents](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents)
-- [Context Engineering Guide](https://www.promptingguide.ai/guides/context-engineering-guide)
-- [Context Window Management Strategies](https://www.getmaxim.ai/articles/context-window-management-strategies-for-long-context-ai-agents-and-chatbots/)
-- [JetBrains: Smarter Context Management](https://blog.jetbrains.com/research/2025/12/efficient-context-management/)
-
-### Claude Code Skills
-- [Official Skills Documentation](https://code.claude.com/docs/en/skills)
-- [Claude Code Customization Guide](https://alexop.dev/posts/claude-code-customization-guide-claudemd-skills-subagents/)
-- [Inside Claude Code Skills](https://mikhail.io/2025/10/claude-code-skills/)
-- [Awesome Claude Code (GitHub)](https://github.com/hesreallyhim/awesome-claude-code)
-
-### AI Agent QA
-- [Building AI QA Engineer with Claude Code](https://alexop.dev/posts/building_ai_qa_engineer_claude_code_playwright/)
-- [Isolated Specification Testing](https://www.codecentric.de/en/knowledge-hub/blog/dont-let-your-ai-cheat-isolated-specification-testing-with-claude-code)
-
-### Context Optimization Research
-- [Less is More: Optimizing Function Calling](https://arxiv.org/html/2411.15399v1)
-- [ACON: Context Compression for Long-Horizon Agents](https://arxiv.org/pdf/2510.00615)
-- [Trajectory Reduction for Agent Systems](https://arxiv.org/pdf/2509.23586)
-
----
-
-## Codebase Reference
-
-### Key Locations
+## Key Locations
 
 | What | Where |
 |------|-------|
-| MCP Server | `src/melting/mcp_server/` |
 | MCP Tools | `src/melting/mcp_server/tools/` |
-| Response Models | `src/melting/mcp_server/models/` |
+| Tool validation | `src/melting/mcp_server/validation/` |
+| MCP resources | `src/melting/mcp_server/resources/` |
+| MCP prompts | `src/melting/mcp_server/prompts/` |
 | Skills | `.claude/skills/*/SKILL.md` |
 | Subagents | `.claude/agents/` |
-| Commands | `.claude/commands/` |
 | Hooks | `.claude/hooks/` |
 | Settings | `.claude/settings.json` |
-| Spec Templates | `specs/_templates/` |
-| Project Instructions | `CLAUDE.md` |
-| Documentation | `agent_docs/` |
-
-### Testing the System
-
-```bash
-# Start dev server
-source venv/bin/activate
-./scripts/run_dev_server.sh
-
-# Run tests
-./tests/run_tests.sh
-
-# Check MCP-specific tests
-./tests/run_tests.sh --test mcp
-
-# View logs
-tail -100 logs/server.log
-```
-
-### Testing Skills
-
-1. Start a new Claude Code session
-2. Invoke the skill: `/skill-name`
-3. Follow the workflow, verify:
-   - Correct announcement at start
-   - Phase gates work
-   - Files created in correct locations
-   - Session saved when needed
-
-### Testing MCP Tools
-
-1. Use Claude Desktop with Melting MCP connected
-2. Ask Claude to use specific tools
-3. Verify:
-   - Tool executes successfully
-   - Response makes sense
-   - Error cases handled gracefully
-   - Claude understands next steps
-
----
-
-## Workflow for Improvements
-
-1. **Identify**: Find an issue (bug, UX friction, missing feature)
-2. **Spec**: Create `specs/{issue}/` folder with requirements
-3. **Design**: Write design.md with approach
-4. **Implement**: Fix the tool/skill/system
-5. **Test**: Verify the fix works end-to-end
-6. **Document**: Update relevant docs
-
-Follow `/spec-driven-dev` workflow for non-trivial changes.
-
----
-
-## Success Metrics
-
-- **Tool success rate**: % of tool calls that succeed
-- **Context efficiency**: Tokens used per workflow completion
-- **Session continuity**: Can work resume after save/reload?
-- **Skill completion**: Do skills reach their end state?
-- **Error clarity**: Are error messages actionable?
-
----
-
-## Getting Started
-
-1. Read this document fully
-2. Read `CLAUDE.md` for project context
-3. Read `agent_docs/code-quality.md` for anti-patterns
-4. Pick one tool or skill to audit
-5. Follow the QA checklist
-6. Document findings
-7. Propose improvements

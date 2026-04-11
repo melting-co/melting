@@ -203,3 +203,4 @@ Custom linters enforce these rules. Run all with:
 | `lint_async_hygiene.py` | Async function patterns |
 | `lint_route_decorators.py` | Routes have `@handle_exceptions` |
 | `lint_claude_principles.py` | CLAUDE.md anti-patterns (fallbacks, exception swallowing) |
+| `lint_endpoint_coverage.py` | Endpoint test coverage checks |

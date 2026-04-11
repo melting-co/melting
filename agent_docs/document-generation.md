@@ -28,7 +28,7 @@ save_cover_letter ─────────▶ .save()
 
 ## Storage Model
 
-All document data lives in the `application_draft` JSONB column on `user_tracked_jobs`. The draft structure:
+All document data lives in the `application_draft` JSONB column on `job_tracking`. The draft structure:
 
 ```json
 {

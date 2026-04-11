@@ -1,11 +1,30 @@
 ---
 name: tdd
-description: Test-driven development (TDD) process used when writing code. Use whenever you are adding any new code, unless the user explicitly asks to skip TDD or the code is exploratory/spike.
+description: Test-driven development (TDD) process for writing code. Use for complex, multi-component, or high-risk backend work. NOT for simple one-file changes, config edits, boilerplate, or frontend code — just write those directly with tests after.
 ---
 
 # Test-Driven Development Process
 
 TDD is a design technique that uses tests as a tool. Design emerges from usage, not speculation. Short feedback loops let you course-correct immediately. The resulting architecture is testable by design, not retrofitted. We are not trying to rush towards a feature completion, it's important that the code is correct and well-designed, it's crucial to be thorough and only add what tests demand.
+
+## When to Use TDD vs. Just Write Code
+
+**Use full TDD when:**
+- Building new modules, classes, or services with business logic
+- Complex algorithms, state machines, or data transformations
+- Code with multiple interacting components
+- Anything where correctness is critical (payments, auth, data integrity)
+- Refactoring existing complex code
+
+**Skip TDD — just write code + tests after (use `/test`):**
+- Frontend code (components, pages, styles) — use `/frontend` skill instead
+- Simple CRUD with no business logic
+- Config changes, environment setup
+- One-line fixes, typo corrections
+- Boilerplate scaffolding (routes, models with no logic)
+- Exploratory spikes (user explicitly says so)
+
+If in doubt about backend logic, use TDD. It's better to over-apply than under-apply.
 
 When starting, announce: "Using TDD skill in mode: [auto|human]"
 
@@ -14,6 +33,19 @@ MODE (user specifies, default: auto)
 - human: wait for confirmation at key points
 
 STARTER_CHARACTER = 🔴 for red test, 🌱 for green, 🌀 when refactoring, always followed by a space
+
+## Guardrails
+
+- **Analysis paralysis guard:** After 5+ consecutive reads without writing any code, STOP. State the blocker or start writing code.
+- **Fix attempt limit:** Max 3 auto-fix attempts per failing test. If still failing after 3 tries, stop and report the issue — don't loop.
+- **Scope guard:** If you discover work outside the current task, note it and move on. Don't expand scope mid-TDD.
+
+## Pre-check
+
+Before writing any code:
+1. Check `agent_docs/index.md` for relevant conventions docs
+2. Read applicable docs (testing conventions, code quality, etc.)
+3. Understand existing patterns before introducing new code
 
 ## Core Rules
 
@@ -75,6 +107,19 @@ STARTER_CHARACTER = 🔴 for red test, 🌱 for green, 🌀 when refactoring, al
     - Implement one at a time, run tests after each
     - When done (or if none needed), say "🧹 Refactoring complete"
 13. Go to step 1 for the next [TEST] comment. Repeat until all planned tests are passing.
+
+## Decision Logging
+
+When any of these happen during TDD, append a one-liner to `${SPEC_DIR}/sessions/active.md` (where `${SPEC_DIR}` is from `.claude/references/locate-spec.md`):
+
+- **Changed approach**: You tried one design and switched to another
+- **Dead end**: An approach failed and should not be re-attempted
+- **Unexpected discovery**: Something about the codebase surprised you and changed the plan
+- **Extracted abstraction**: A refactoring step introduced a new concept
+
+Format: `- [TDD] {what happened} — {why}`
+
+Don't log routine red/green/refactor cycles. Only log decisions a future session would need to know about.
 
 ## Final Evaluation
 

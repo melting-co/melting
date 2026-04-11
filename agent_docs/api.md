@@ -8,17 +8,24 @@ Defined in `src/melting/api/servers/main.py`:
 |--------|--------|-------------|
 | auth | `/api/auth` | Login, logout, registration |
 | users | `/api/users` | User profile, settings |
-| companies | `/api/companies` | Company search, enrichment, tracking |
-| outreach | `/api/outreach` | Templates, messages, drafts |
-| sequences | `/api/sequences` | Outreach sequences, enrollments |
-| signals | `/api/signals` | Company signals (funding, hiring, news) |
-| tasks | `/api/tasks` | User task management |
-| gmail | `/api/gmail` | Gmail OAuth, sync |
-| mcp-oauth | `/api/mcp-oauth` | MCP server OAuth flow |
 | admin | `/api/admin` | User management, platform stats |
-| internal | `/api/internal` | Scraper webhooks |
+| companies | `/api/companies` | Company search, enrichment |
+| tracking_companies | `/api/tracking/companies` | User's tracked companies |
+| tracking_jobs | `/api/tracking/jobs` | User's tracked jobs |
+| tracking_contacts | `/api/tracking/contacts` | User's tracked contacts |
+| tracking_interviews | `/api/tracking/interviews` | Interview scheduling |
+| signals | `/api/signals` | Company signals (funding, hiring, news) |
 | prompts | `/api/prompts` | Prompt retrieval |
 | skills | `/api/skills` | Skills autocomplete |
+| tasks | `/api/tasks` | User task management |
+| sequences | `/api/sequences` | Outreach sequences, enrollments |
+| outreach | `/api/outreach` | Templates, messages, drafts |
+| gmail | `/api/gmail` | Gmail OAuth, sync |
+| mcp_oauth (well-known) | `/.well-known` | OAuth discovery endpoints |
+| mcp_oauth (oauth) | `/api/mcp` | MCP OAuth 2.1 flow |
+| internal | `/api/internal` | Scraper webhooks |
+| extension WebSocket | `/api/extension/ws` | Chrome extension real-time |
+| frontend | `/` (catch-all) | Static file serving |
 
 Full path = `main.py prefix` + `route path`
 
@@ -49,6 +56,8 @@ async def get_company(company_id: str, user_id: str = Depends(get_current_user_i
 | `RateLimitException` | 429 | `{"error": "Rate Limit Exceeded", "message": "...", "retry_after": N}` |
 | `ExternalServiceAuthException` | 400 | `{"error_code": "gmail_reauth_required", ...}` |
 | `SystemOperationException` | 500 | `{"error": "Internal server error", "message": "..."}` |
+| `SystemConfigurationException` | 500 | `{"error": "Internal server error", "message": "..."}` |
+| `DataIntegrityException` | 500 | `{"error": "Internal server error", "message": "..."}` |
 | Other exceptions | 500 | `{"error": "...", "message": "Internal server error"}` |
 
 ### Response Format
@@ -99,10 +108,19 @@ Global rate limiting via `GlobalRateLimitMiddleware` in `infra/rate_limiter.py`.
 |------------------|--------|------|--------|
 | `/api/auth/login` | 3 | 5 | Prevent brute force |
 | `/api/auth/register` | 3 | 5 | Prevent spam |
+| `/api/auth/forgot-password` | 3 | 5 | Prevent email enumeration |
+| `/api/auth/reset-password` | 3 | 5 | Prevent token brute-force |
+| `/api/auth/logout` | 10 | 20 | Standard |
+| `/api/auth/session` | 120 | 240 | High for UI polling |
+| `/api/admin/applications` | 3 | 60 | Spam prevention (unauth) |
 | `/api/contacts/search` | 5 | 10 | Apollo API credits |
 | `/api/contacts/enrich` | 3 | 5 | Apollo API credits |
 | `/api/companies/.*/scrape` | 3 | 5 | Expensive scraping |
+| `/api/companies/discover` | 5 | 10 | Expensive discovery |
+| `/api/companies/.*/find-jobs` | 5 | 10 | External API calls |
+| `/api/companies/.*/find-contacts` | 5 | 10 | External API calls |
 | `/api/jobs/search` | 30 | 60 | Moderate usage |
+| `/api/jobs/.*` | 60 | 120 | General job ops |
 | `/api/companies/.*` | 60 | 120 | General company ops |
 | `/api/.*` (default) | 100 | 200 | Default catch-all |
 

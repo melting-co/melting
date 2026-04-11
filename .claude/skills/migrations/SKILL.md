@@ -1,123 +1,61 @@
 ---
 name: migrations
-description: Database migration workflow. Use when adding tables, columns, or modifying schema.
+description: Use when adding tables, columns, indexes, or modifying database schema. Forward-only SQL migrations with semantic versioning. Always update both the migration file and create_database.sql.
 ---
 
 # Database Migrations
 
 STARTER_CHARACTER = 🗃️
 
-## Two Systems
+When starting, announce: "🗃️ Using MIGRATIONS skill — Writing schema migration"
 
-Melting has **two** schema systems that must stay in sync:
+## Pre-check
 
-| File | Purpose | When Used |
-|------|---------|-----------|
-| `scripts/create_database.sql` | Full current schema | Fresh installs, test DB setup |
-| `scripts/migrations/v{X}_to_v{Y}_*.sql` | Incremental changes | Production upgrades |
+1. Read `scripts/create_database.sql` header to find the current schema version
+2. Read 2-3 existing migrations in `scripts/migrations/` to match format
+3. Check the schema source of truth before writing any SQL
 
-## Migration Workflow
+## Rules
 
-### Step 1: Create Migration File
+- **Forward-only** — no rollback, no `DROP` unless truly removing something
+- **Two files always** — migration file AND `create_database.sql` get the same changes
+- **One migration per version** — duplicates cause the runner to fail
+- Semantic versioning: increment the minor version (2.16.0 → 2.17.0)
+- SQL only — use Python migrations (`.py`) only when SQL can't do the job
+- Don't add BEGIN/COMMIT (runner handles transactions) or UPDATE schema_migrations (runner handles versioning)
 
-Create `scripts/migrations/v{current}_to_v{next}_{description}.sql`:
+## Process
 
-```sql
--- Migration: v2.8.0 to v2.9.0
--- Description: Add foo_column to companies
--- Date: 2026-02-15
+### Step 1: Determine Next Version
 
-ALTER TABLE companies ADD COLUMN foo_column VARCHAR(100);
-
--- Update schema version
-UPDATE schema_version SET version = '2.9.0', updated_at = NOW();
+```bash
+ls scripts/migrations/ | tail -3
 ```
 
-### Step 2: Update create_database.sql
+Find the latest `v{X}_to_v{Y}` file. Your new migration goes from `v{Y}` to `v{Y+1}`.
+
+### Step 2: Write Migration File
+
+Create `scripts/migrations/v{from}_to_v{to}_{description}.sql` with header:
+
+```sql
+-- Migration: v{from} to v{to}
+-- Description: {what this migration does}
+-- Date: {date}
+```
+
+### Step 3: Update create_database.sql
 
 Apply the **same changes** to `scripts/create_database.sql`:
+- Add the new column/table/index in the appropriate section
+- Update the version header comment at the top
 
-1. Add the new column/table in the appropriate section
-2. Update the version header comment
-3. Add version history entry
-
-```sql
--- Schema Version: v2.9.0
--- Last Updated: 2026-02-15
---
--- Version History:
--- v2.9.0 - Add foo_column to companies
--- v2.8.0 - ...
-```
-
-### Step 3: Reset Test Database
+### Step 4: Reset Test Database and Run Tests
 
 ```bash
+source venv/bin/activate
 ./scripts/setup_test_database.sh
-```
-
-### Step 4: Run Tests
-
-```bash
 ./tests/run_tests.sh
-```
-
-## Migration Naming
-
-Format: `v{from}_to_v{to}_{description}.sql`
-
-Examples:
-- `v2.8.0_to_v2.9.0_add_foo_column.sql`
-- `v2.9.0_to_v2.10.0_create_bar_table.sql`
-
-**Rules:**
-- ONE migration file per version transition
-- Sequential version numbers (no gaps)
-- Lowercase, underscores in description
-
-## Production Migration
-
-```bash
-python scripts/run_migrations.py
-```
-
-This applies all pending migrations in order.
-
-## Common Patterns
-
-### Add Column
-
-```sql
-ALTER TABLE companies ADD COLUMN new_col VARCHAR(100);
-```
-
-### Add Column with Default
-
-```sql
-ALTER TABLE companies ADD COLUMN status VARCHAR(20) DEFAULT 'active';
-```
-
-### Create Table
-
-```sql
-CREATE TABLE new_table (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    name VARCHAR(255) NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-### Add Index
-
-```sql
-CREATE INDEX idx_companies_domain ON companies(domain);
-```
-
-### Add Foreign Key
-
-```sql
-ALTER TABLE jobs ADD CONSTRAINT fk_jobs_company
-    FOREIGN KEY (company_id) REFERENCES companies(id);
 ```
 
 ## Checklist
@@ -126,4 +64,5 @@ ALTER TABLE jobs ADD CONSTRAINT fk_jobs_company
 - [ ] `create_database.sql` updated with same changes
 - [ ] Version header updated in `create_database.sql`
 - [ ] Test database reset: `./scripts/setup_test_database.sh`
-- [ ] Tests passing: `./tests/run_tests.sh`
+- [ ] Tests pass: `./tests/run_tests.sh`
+- [ ] No duplicate version transition

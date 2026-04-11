@@ -119,6 +119,7 @@ Static JSON/markdown served directly from GCS.
 | Apollo.io | Company/contact enrichment | Yes (monthly quota) |
 | Gmail API | Send/receive emails | Yes (daily quota) |
 | OpenAI | LLM for text generation | Yes (usage-based) |
+| Anthropic | LLM with web search (Claude) | Yes (usage-based) |
 | Sentry | Error tracking, monitoring | No |
 
 ## Databases
@@ -190,12 +191,7 @@ Push to main → Vercel auto-deploys
 
 ## Ports (Local Dev)
 
-| Service | Port |
-|---------|------|
-| Backend API | 8000 |
-| Frontend | 5173 |
-| Scraper | 8001 |
-| PostgreSQL | 5432 |
+Backend API, Frontend (Vite), and Scraper each run on their own port. `./scripts/run_dev_server.sh` auto-detects free ports so multiple worktrees can run simultaneously — check the script output for actual URLs (defaults: backend 8000, frontend 5174, scraper 8001).
 
 ## Key Integrations
 

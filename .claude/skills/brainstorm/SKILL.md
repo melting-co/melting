@@ -1,6 +1,6 @@
 ---
 name: brainstorm
-description: Conversational brainstorming facilitator. Use when starting a new feature or problem exploration. Guides through discussion, exploration, and evaluation subphases.
+description: Use when starting work on a new feature or exploring a problem space. Guides through 3 phases — discussion (no tools), exploration (codebase research), and evaluation (completeness check) — producing brainstorm chunks for /synthesize.
 ---
 
 # Brainstorm
@@ -11,8 +11,12 @@ When starting, announce: "🧠 Using BRAINSTORM skill — Subphase 1: Discussion
 
 ## Dependency Check
 
+### Locate Active Spec
+
+> **Locate active spec:** Read `.claude/references/locate-spec.md` for the standard pattern. Sets `${SPEC_DIR}` based on current branch.
+
 Before anything else, verify the spec folder exists:
-- Look for `specs/{issue}/` where `{issue}` matches the current work context
+- Use `${SPEC_DIR}` from the locate step above
 - If no spec folder found: **STOP** and tell the user: "No spec folder found. Run `/new-issue {name}` first."
 
 ## Setup

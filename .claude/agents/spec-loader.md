@@ -14,7 +14,7 @@ When invoked, you'll receive an issue name. Read all files in `specs/{issue}/` a
 1. **requirements.md**: Status (Draft/Approved), problem statement (1-2 sentences), acceptance criteria as a bulleted list
 2. **design.md**: Status, technical approach (1-2 sentences), key architecture decisions (table rows)
 3. **tasks.md**: Each task with its status — mark which are done, in-progress, or todo. Identify the next task to work on.
-4. **deviations.md**: If exists, list each deviation ID with a one-line summary and whether spec update is needed
+4. **review_findings.md**: If exists, summarize open findings by severity
 5. **brainstorm/synthesis.md**: If exists, 2-3 sentence summary of key findings
 6. **sessions/**: If any session files exist, read the most recent one and summarize key decisions and open items
 
@@ -44,7 +44,7 @@ Return a single concise briefing. No filler. Skip sections for files that don't 
 - [ ] Task 2: description <-- NEXT
 - [ ] Task 3: description
 
-**Deviations:** [count] logged. [any needing spec updates?]
+**Review Findings:** [count by severity, or "none yet"]
 
 **Open Items:** [from most recent session]
 ```

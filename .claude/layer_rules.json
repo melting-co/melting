@@ -1,0 +1,41 @@
+{
+  "layers": {
+    "api": {
+      "paths": ["src/melting/api/"],
+      "can_import": ["core/*_manager", "core/models/", "core/exceptions", "core/auth/", "infra/"],
+      "cannot_import": ["melting/core/dao/", "melting/connectors/"]
+    },
+    "mcp": {
+      "paths": ["src/melting/mcp_server/"],
+      "can_import": ["core/*_manager", "core/models/", "core/exceptions", "core/auth/", "infra/"],
+      "cannot_import": ["melting/core/dao/", "melting/connectors/"]
+    },
+    "manager": {
+      "paths": ["src/melting/core/*_manager.py", "src/melting/core/outreach/"],
+      "can_import": ["core/dao/", "connectors/", "core/*_manager", "core/models/", "core/events", "core/exceptions", "core/auth/", "core/llm/", "core/utils/", "infra/"],
+      "cannot_import": ["melting/api/", "melting/mcp_server/", "melting/tasks/"]
+    },
+    "dao": {
+      "paths": ["src/melting/core/dao/"],
+      "can_import": ["core/models/", "core/exceptions", "infra/"],
+      "cannot_import": ["melting/connectors/", "melting/api/", "melting/mcp_server/", "melting/core/*_manager", "melting/tasks/"]
+    },
+    "connector": {
+      "paths": ["src/melting/connectors/"],
+      "can_import": ["core/models/", "core/exceptions", "core/auth/", "infra/"],
+      "cannot_import": ["melting/core/dao/", "melting/api/", "melting/mcp_server/", "melting/core/*_manager", "melting/tasks/"]
+    },
+    "tasks": {
+      "paths": ["src/melting/tasks/"],
+      "can_import": ["core/*_manager", "core/dao/", "core/models/", "core/exceptions", "infra/"],
+      "cannot_import": ["melting/api/", "melting/mcp_server/", "melting/connectors/"]
+    }
+  },
+  "notes": {
+    "manager_to_manager": "Allowed. Managers may import other managers — no circular dependencies (convention, not mechanically enforced).",
+    "shared_modules": "core/models/, core/events.py, core/exceptions.py, core/config.py, core/auth/, core/llm/, core/utils/, infra/ are importable by any layer.",
+    "event_subscriptions": "core/event_subscriptions.py intentionally imports managers for cross-domain coordination — not classified as a layer.",
+    "unclassified_files": "Files not matching any layer path are not checked by the hook.",
+    "circular_deps": "Cross-file cycle detection is not possible in a single-file hook. The no-circular-deps rule is enforced by convention."
+  }
+}

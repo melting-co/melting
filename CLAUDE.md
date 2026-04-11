@@ -8,7 +8,7 @@ Job search automation platform. FastAPI + PostgreSQL backend, React frontend, MC
 
 - Enter plan mode for NON-trivial tasks (3+ files or architectural decisions)
 - Use `/brainstorm` for open-ended problems — discuss, explore codebase, evaluate
-- Use `/spec-driven-dev` for structured planning — requirements → design → tasks
+- Use the spec pipeline for structured planning — `/brainstorm` → `/synthesize` → `/design` → `/tasks`
 - Use plan mode for verification steps, not just building
 - One task per subagent for focused execution
 
@@ -17,17 +17,22 @@ Job search automation platform. FastAPI + PostgreSQL backend, React frontend, MC
 - Use subagents liberally to keep main context window clean
 - Offload research, exploration, and parallel analysis to subagents
 - Main agent orchestrates — reads specs, delegates tasks, reviews results
-- `/save-history` at ~70% context to preserve session state
+- `/save-history` at ~60% context to preserve session state
 - One task per subagent for focused execution
+- Save key decisions and rationale — future sessions need the "why", not just the "what"
 - Custom agents in `.claude/agents/`:
   - **spec-loader** — resuming work? Delegate to this instead of reading all spec files yourself
-  - **pre-commit-reviewer** — run before committing to catch anti-patterns hooks miss
-  - **pr-writer** — delegate PR description writing from specs + diff
+  - **scout** — read-only codebase exploration (searches, patterns, context gathering)
+  - **researcher** — deep research with web access (library eval, doc reading, approach comparison)
+  - **builder** — focused implementation (one task at a time, picks the right skill)
+  - **reviewer-spec** — reviews implementation against spec (acceptance criteria, scope creep, API contract, design divergence)
+  - **reviewer-quality** — reviews code health (DRY, naming, readability, performance)
+  - **reviewer-security** — reviews for security vulnerabilities
 
-### Rule 3. TDD Always
+### Rule 3. TDD For Non-Trivial Backend Code
 
 - Read `agent_docs/code-quality.md` before writing any code — it has the anti-patterns that cause bugs
-- Write tests first (`/tdd`), then implement, then refactor
+- Use TDD (`/tdd`) (refer to `/tests` for writing tests), then implement, then refactor
 - After correction from the user: update `specs/{issue}/tasks.md` with the pattern
 - Materially iterate on these lessons until failure rate drops
 - Run tests, check logs, demonstrate correctness
@@ -44,7 +49,6 @@ Job search automation platform. FastAPI + PostgreSQL backend, React frontend, MC
 - Pause and ask "is there a more elegant way?"
 - If a fix feels hacky, "knowing what I know now, implement the elegant solution"
 - But do NOT over-engineer. Refactor only if the code demands it
-- Log deviations from spec with `/deviation`
 
 ### Rule 6. Bug Reporting
 
@@ -55,26 +59,20 @@ Job search automation platform. FastAPI + PostgreSQL backend, React frontend, MC
 
 ### Rule 7. Task Preparation
 
+- Every branch must have a spec folder in `specs/` — use @.claude/references/locate-spec.md to locate or create
+- A bare folder with `sessions/` is enough for ad-hoc work; `specs/_templates/` has the full structure
 - Write `specs/{issue}/tasks.md` with checklists before starting implementation
 - Notify Planning — use `/review-requirements` and `/review-design` before building
 - Set up context: read relevant agent docs, check existing patterns
 - Update docs (`/update-docs`) after every code change
 
-### Rule 8. Context Discipline
-
-- **explicitChunks**: High-level summary at each step
-- **captureDecisions**: Log why, not just what
-- **storeSpecs**: Everything lives in `specs/{issue}/`
-- **saveSessions**: Save to `specs/{issue}/sessions/` after progress
-- **cleanWindow**: Subagents for research, main agent for orchestration
-
 ## Workflow Pipeline
 
 ```
 /new-issue → /brainstorm → /synthesize → /review-requirements
-  → /spec-driven-dev (design + tasks) → /review-design
-  → implement with /tdd → /deviation as needed
-  → /qa → /update-docs
+  → /design → /review-design → /tasks
+  → implement with /tdd
+  → /qa → /review → /update-docs
 ```
 
 ## Simplicity First
@@ -123,109 +121,38 @@ except Exception: pass                                     # ❌ Exception swall
 f"SELECT * FROM users WHERE id = '{user_id}'"             # ❌ SQL injection
 ```
 
-**You must catch these yourself** (hooks can't detect them):
-```python
-# ❌ Error dicts instead of exceptions
-return {"error": "something failed"}       # WRONG — raise an exception
-return {"status": "failed", "msg": "..."}  # WRONG — raise an exception
-
-# ❌ Fallback return values that mask failures
-except Exception:
-    return {}       # Caller thinks it worked
-    return None     # Caller gets silent None
-    return []       # Caller gets empty list, no error
-
-# ❌ isinstance/hasattr with else fallbacks
-if isinstance(config, dict):
-    return config['value']
-else:
-    return config   # Masks wrong type — just use config['value']
-
-# ❌ Multiple key attempts
-value = data.get('id') or data.get('_id') or data.get('ID')  # Pick ONE key
-
-# ❌ Business logic in routes — always delegate to managers
-```
-
-Full anti-pattern reference with examples: `agent_docs/code-quality.md`
-
-## Logging
-
-Always use `app_logger` from `melting.infra.logging`. Logs write to `logs/server.log` (dev) and `logs/test_server.log` (tests).
-
-## Response Pattern
-
-All routes use `@handle_exceptions` — exceptions auto-convert to HTTP responses:
-
-```python
-@router.get("/{id}")
-@handle_exceptions
-async def get_item(id: str, user_id: str = Depends(get_current_user_id)):
-    return ResponseHandler.success(await manager.get(id))
-```
+Full anti-pattern reference (including manual catches): `agent_docs/code-quality.md`
 
 ## Documentation
 
-Detailed docs live in `agent_docs/`. **Only read the doc you need** — do not read all of them.
-
-| Doc | When to Read |
-|-----|--------------|
-| `agent_docs/architecture.md` | Starting new work, understanding system layout |
-| `agent_docs/moving_pieces.md` | Need to understand full system (all services, integrations) |
-| `agent_docs/database.md` | Writing DAOs, migrations, schema changes |
-| `agent_docs/api.md` | Creating/modifying routes, response contracts |
-| `agent_docs/backend-patterns.md` | Writing backend code (DAO, Manager, Route patterns) |
-| `agent_docs/testing.md` | Writing or debugging tests |
-| `agent_docs/mcp-extension.md` | MCP server, Chrome extension, auto-apply |
-| `agent_docs/document-generation.md` | Tailored resumes, cover letters, PDF rendering |
-| `agent_docs/code-quality.md` | **Read before writing any code.** Anti-patterns, layer rules, fail-fast patterns |
+Detailed docs live in `agent_docs/`. **Only read the doc you need** — check `agent_docs/index.md` for the full list.
 
 **Key files:** Schema source of truth is `scripts/create_database.sql`. Test runner is `./tests/run_tests.sh`.
 
-## Skills Reference
-
-| Skill | Purpose |
-|-------|---------|
-| **Workflow** | |
-| `/new-issue` | Create spec folder for issue |
-| `/brainstorm` | Conversational brainstorming (discussion → exploration → evaluation) |
-| `/synthesize` | Convert brainstorm chunks to requirements.md |
-| `/review-requirements` | User walkthrough of requirements.md |
-| `/spec-driven-dev` | Requirements → Design → Tasks |
-| `/review-design` | User walkthrough of design.md |
-| `/deviation` | Log implementation deviations from spec |
-| `/qa` | Post-implementation validation against acceptance criteria |
-| **Implementation** | |
-| `/tdd` | Test-driven development |
-| `/fix` | Debug and fix specific bugs |
-| `/debugging` | Debug errors, check logs |
-| `/refactoring` | Refactoring techniques |
-| **Patterns** | |
-| `/api-endpoints` | FastAPI route patterns |
-| `/dao-patterns` | Database access patterns |
-| `/exception-handling` | Which exception to use |
-| **Infrastructure** | |
-| `/migrations` | Database schema changes |
-| `/database-changes` | Schema change workflow |
-| `/gcp-debugging` | Debug Cloud Run, Cloud SQL |
-| `/scraper-service` | Work on scraper microservice |
-| `/content-cms` | Edit changelog, blog content |
-| `/progress-logging` | Session progress tracking |
-
-## Shell
-
-**Always activate venv from the project root before running anything:**
-
-```bash
-source venv/bin/activate                # NOT .venv — it's venv/
-./scripts/run_dev_server.sh             # Start dev server
-./tests/run_tests.sh                    # Run all tests
-./tests/run_tests.sh --test test_name   # Specific test
-tail -100 logs/server.log               # Check logs
-```
-
-Run all commands from the project root. If you need to work in a subdirectory, `cd` there after activating, then `cd` back.
-
 ## Current Work
 
-Check `specs/` for active work. Read `specs/{issue}/sessions/` for context.
+Find `${SPEC_DIR}` via `.claude/references/locate-spec.md`. The spec folder holds all context for the work:
+
+```
+specs/{issue}/
+├── requirements.md     # What to build — acceptance criteria live here
+├── design.md           # How to build it — architecture decisions
+├── tasks.md            # Implementation checklist with skill mappings
+├── review_findings.md  # Findings from /review (written by reviewer agents)
+├── qa_report.md        # Validation results
+├── sessions/           # Session history — decisions, progress, blockers
+├── qa_debug_sessions/  # QA and debugging session logs
+└── brainstorm/         # Planning artifacts and exploration
+```
+
+**Which spec files to read depends on your task:**
+
+| Doing this? | Read these first |
+|-------------|-----------------|
+| Implementing | tasks.md (your task), design.md (approach), requirements.md (criteria) |
+| Debugging | Latest sessions/ file, review_findings.md, qa_debug_sessions/ |
+| QA/validation | requirements.md (acceptance criteria), review_findings.md |
+| Resuming work | Delegate to spec-loader agent, or read latest session file |
+| Planning | requirements.md, brainstorm/ (if exists) |
+
+Not all files exist in every spec folder — a bare folder with `sessions/` is enough for ad-hoc work.

@@ -128,22 +128,22 @@ def check_redundant_docstrings(content: str) -> list:
 def main():
     input_data = json.load(sys.stdin)
 
-    tool_name = input_data.get('tool_name', '')
-    tool_input = input_data.get('tool_input', {})
+    tool_name = input_data['tool_name']
+    tool_input = input_data['tool_input']
 
     if tool_name not in ('Edit', 'Write'):
         sys.exit(0)
 
-    file_path = tool_input.get('file_path', '')
+    file_path = tool_input['file_path']
 
     # Check Python files
     if not file_path.endswith('.py'):
         sys.exit(0)
 
     if tool_name == 'Write':
-        content = tool_input.get('content', '')
+        content = tool_input['content']
     else:
-        content = tool_input.get('new_string', '')
+        content = tool_input['new_string']
 
     if not content:
         sys.exit(0)

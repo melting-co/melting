@@ -99,8 +99,10 @@ All in `melting/core/exceptions.py`:
 | `AuthorizationException` | 403 | No permission |
 | `ResourceNotFoundException` | 404 | Entity not found |
 | `RateLimitException` | 429 | Too many requests |
+| `ExternalServiceAuthException` | 400 | External auth required (e.g., Gmail reauth) |
 | `SystemOperationException` | 500 | DB/external failure |
 | `SystemConfigurationException` | 500 | Missing config |
+| `DataIntegrityException` | 500 | Data corruption/inconsistency |
 
 ## Response Handler
 

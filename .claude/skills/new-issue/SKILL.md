@@ -1,13 +1,13 @@
 ---
 name: new-issue
-description: Create a new spec folder for a feature, bug fix, or task. Sets up requirements.md, design.md, tasks.md templates and sessions/ directory.
+description: Use when starting work on a new feature, bug fix, or task. Creates a git branch and matching spec folder. Full spec for features, light spec for simple fixes.
 ---
 
 # New Issue
 
 STARTER_CHARACTER = 📁
 
-Creates a complete spec folder structure for a new issue/feature/bug.
+Creates a git branch and matching spec folder. The branch name IS the spec folder name — one-to-one mapping, no lookup needed.
 
 ## Usage
 
@@ -16,62 +16,104 @@ Creates a complete spec folder structure for a new issue/feature/bug.
 ```
 
 Examples:
-- `/new-issue add-oauth-login`
-- `/new-issue issue-123-fix-contact-search`
-- `/new-issue refactor-job-tracking`
+- `/new-issue add-oauth-login` → full spec (feature)
+- `/new-issue fix-login-timeout` → light spec (bug fix)
+- `/new-issue issue-123-fix-contact-search` → light spec (bug fix)
+- `/new-issue refactor-job-tracking` → full spec (refactor)
 
-## What Gets Created
+## Spec Modes
+
+### Full Spec (features, refactors, complex work)
+
+Triggered by: `add-*`, `refactor-*`, `issue-*` without `fix` prefix, or when the user says it's complex.
 
 ```
 specs/{issue-name}/
 ├── brainstorm/
-│   └── chunks/          # Ready for /brainstorm
-├── requirements.md    # What we're building (from template)
-├── design.md          # How we're building it (from template)
-├── tasks.md           # Checklist of work (from template)
-├── sessions/          # Conversation history (empty, ready for saves)
-└── qa_debug_sessions/ # QA and debugging sessions (empty, ready for saves)
+│   └── chunks/
+├── requirements.md
+├── design.md
+├── tasks.md
+├── sessions/
+└── qa_debug_sessions/
 ```
+
+### Light Spec (bug fixes, small tasks, quick changes)
+
+Triggered by: `fix-*`, `update-*`, or when the user says it's simple.
+
+```
+specs/{issue-name}/
+└── sessions/
+```
+
+Light specs skip brainstorm, requirements, design, and tasks — just track sessions. If a light spec turns out to be complex, the user can ask to upgrade it to full.
 
 ## Workflow
 
-### Step 1: Validate Issue Name
+### Step 1: Check for Existing Folder
+
+If `specs/{issue-name}/` already exists:
+- **STOP** and warn: "Spec folder `specs/{issue-name}/` already exists. Use the existing one or choose a different name."
+- Do NOT overwrite or merge.
+
+### Step 2: Validate Issue Name
 
 - Must be lowercase
 - Must use hyphens (no spaces or underscores)
 - Should be descriptive (3-7 words)
 
-### Step 2: Create Directory Structure
+### Step 3: Create Git Branch
 
+```bash
+git checkout -b {issue-name}
+```
+
+If already on a non-main branch, ask the user if they want to branch from the current branch or from main.
+
+### Step 4: Determine Spec Mode
+
+Based on naming convention:
+- `fix-*` or `update-*` → **light spec**
+- `add-*`, `refactor-*`, `issue-*` → **full spec**
+
+If unclear, ask: "Is this a quick fix or a larger feature?"
+
+### Step 5: Create Directory Structure
+
+**Full spec:**
 ```bash
 mkdir -p specs/{issue-name}/sessions
 mkdir -p specs/{issue-name}/qa_debug_sessions
 mkdir -p specs/{issue-name}/brainstorm/chunks
 ```
 
-### Step 3: Copy Templates
+**Light spec:**
+```bash
+mkdir -p specs/{issue-name}/sessions
+```
 
-Copy from `specs/_templates/`:
+### Step 6: Copy Templates
 
+**Full spec:**
 ```bash
 cp specs/_templates/requirements.md specs/{issue-name}/
 cp specs/_templates/design.md specs/{issue-name}/
 cp specs/_templates/tasks.md specs/{issue-name}/
 ```
 
-### Step 4: Update Template Placeholders
+### Step 7: Update Template Placeholders
 
-Replace placeholders in each file:
+Replace placeholders in each copied file:
 - `{FEATURE_NAME}` → Title-cased issue name
 - `{DATE}` → Today's date (YYYY-MM-DD)
 - `{ISSUE_NUMBER}` → Extract from name if present (e.g., `issue-123-*`)
 
-### Step 5: Confirm Creation
+### Step 8: Confirm Creation
 
-Output:
-
+**Full spec output:**
 ```
-📁 Created spec folder: specs/{issue-name}/
+📁 Created full spec: specs/{issue-name}/ (branch: {issue-name})
 
 Files created:
 - specs/{issue-name}/requirements.md
@@ -79,38 +121,43 @@ Files created:
 - specs/{issue-name}/tasks.md
 - specs/{issue-name}/sessions/ (empty)
 - specs/{issue-name}/qa_debug_sessions/ (empty)
+- specs/{issue-name}/brainstorm/chunks/ (empty)
 
 Next steps:
-1. Fill in requirements.md with problem statement and acceptance criteria
-2. Use /spec-driven-dev to work through the planning pipeline
-3. Sessions will auto-save to sessions/ on chat close
+1. Use /brainstorm to explore the problem space
+2. Use /synthesize to convert brainstorm into requirements.md
+3. Use /design to create design.md, then /tasks to decompose
+```
+
+**Light spec output:**
+```
+📁 Created light spec: specs/{issue-name}/ (branch: {issue-name})
+
+Files created:
+- specs/{issue-name}/sessions/ (empty)
+
+Next steps:
+1. Start working — use /save-history when done or at 60% context
 ```
 
 ## Naming Conventions
 
-| Pattern | Example | Use Case |
-|---------|---------|----------|
-| `issue-{N}-{desc}` | `issue-123-add-oauth` | Linked to GitHub issue |
-| `fix-{desc}` | `fix-login-timeout` | Bug fix |
-| `add-{desc}` | `add-contact-export` | New feature |
-| `refactor-{desc}` | `refactor-dao-layer` | Code refactoring |
-| `update-{desc}` | `update-email-templates` | Enhancement |
+| Pattern | Example | Spec Mode | Use Case |
+|---------|---------|-----------|----------|
+| `add-{desc}` | `add-contact-export` | Full | New feature |
+| `issue-{N}-{desc}` | `issue-123-add-oauth` | Full | Linked to issue tracker |
+| `refactor-{desc}` | `refactor-dao-layer` | Full | Code refactoring |
+| `fix-{desc}` | `fix-login-timeout` | Light | Bug fix |
+| `update-{desc}` | `update-email-templates` | Light | Small enhancement |
 
 ## Integration with Workflow
 
-After creating the spec folder:
+**Full spec workflow:**
+1. `/brainstorm` → `/synthesize` → `/review-requirements`
+2. `/design` → `/review-design`
+3. `/tasks` → implement with mapped skills
+4. `/review` → `/update-docs` → PR
 
-1. **Planning**: Use `/spec-driven-dev` to fill in requirements → design → tasks
-2. **Implementation**: Work through tasks, code changes
-3. **Memory**: Sessions auto-save to `specs/{issue-name}/sessions/`
-4. **Resume**: Future sessions read previous session history for context
-
-## Git Integration
-
-Optionally create a git branch matching the issue name:
-
-```bash
-git checkout -b {issue-name}
-```
-
-This links the branch to the spec folder, making session saves automatic.
+**Light spec workflow:**
+1. Implement directly with the appropriate skill
+2. `/review` → `/update-docs` → PR

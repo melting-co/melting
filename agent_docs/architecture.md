@@ -28,6 +28,8 @@
 │  - ResumeGeneratorManager (tailored resumes)        │
 │  - CoverLetterManager (cover letters)               │
 │  - ApplicationManager (application snapshots)       │
+│  - CaptureManager (data capture)                    │
+│  - LinkedinManager (LinkedIn integration)           │
 │  - Domain models and exceptions                     │
 │  ↓ Uses DAOs for data access ↓                      │
 ├─────────────────────────────────────────────────────┤
@@ -52,8 +54,12 @@ src/melting/
 │   ├── auth/                      # Authentication & sessions
 │   │   ├── auth_manager.py        # Login, registration, password reset
 │   │   ├── auth_middleware.py     # JWT validation, route protection
+│   │   ├── auth_utils.py          # Auth helper functions
+│   │   ├── auth_config.py         # Auth configuration
 │   │   ├── session_utils.py       # Session token management
-│   │   └── user_context.py        # Current user injection
+│   │   ├── user_context.py        # Current user injection
+│   │   ├── request_context.py     # Request-scoped context
+│   │   └── request_context_cache.py # Request context caching
 │   │
 │   ├── dao/                       # Data access layer
 │   │   ├── base_dao.py            # BaseDAO with connection management
@@ -83,6 +89,7 @@ src/melting/
 │   │   └── providers/             # OpenAI, Anthropic
 │   │
 │   ├── usage_tracking/            # API quota tracking
+│   │   ├── base_usage_tracker.py
 │   │   ├── apollo_usage_tracker.py
 │   │   ├── gmail_usage_tracker.py
 │   │   └── llm_usage_tracker.py
@@ -149,6 +156,7 @@ src/melting/
 ├── mcp_server/                    # MCP server for Claude
 │   ├── app.py
 │   ├── auth.py
+│   ├── helpers.py
 │   ├── tools/
 │   ├── resources/
 │   └── prompts/
@@ -160,8 +168,9 @@ src/melting/
 
 extension/                         # Chrome Extension
 ├── manifest.json
-├── background.js
 ├── content.js
+├── content-main.js
+├── esbuild.config.mjs
 └── popup/
 
 services/scraper-v2/               # Scraper microservice
@@ -170,6 +179,7 @@ services/scraper-v2/               # Scraper microservice
 ├── src/ats/                       # Greenhouse, Lever, Ashby, Dover, YC, Workday, WTTJ
 ├── src/browser/
 ├── src/discovery/
+├── src/jobs/                      # Job detail extraction
 ├── src/llm/
 └── src/queue/
 ```
@@ -198,3 +208,4 @@ services/scraper-v2/               # Scraper microservice
 - **Async everywhere**: All I/O is async
 - **BaseDAO**: All DAOs inherit from BaseDAO for connection management
 - **Fail fast**: No fallbacks, no silent defaults
+

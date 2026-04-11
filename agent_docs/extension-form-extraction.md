@@ -1,10 +1,10 @@
 # Extension Form Extraction — How It Works
 
-This documents how `extension/content.js` finds and extracts job application form fields from any web page.
+This documents how the extension content scripts find and extract job application form fields from any web page. Source lives in `extension/src/content/form/` — `extractor.js` (discovery + extraction) and `filler.js` (filling + submission).
 
 ## Overview
 
-The extension uses a **content script** (`content.js`) injected into job application pages. When the backend sends an `extract_form` command via WebSocket → background script → content script message, it triggers a multi-step pipeline:
+The extension uses content scripts injected into job application pages. When the backend sends an `extract_form` command via WebSocket → background script → content script message, it triggers a multi-step pipeline:
 
 ```
 findApplicationForm()  →  Page-level discovery (iframes, Apply buttons, /apply fallback)

@@ -1,0 +1,15 @@
+{
+  "protected": [
+    ".env",
+    ".env.*",
+    "!.env.example",
+    "*.key",
+    "*.pem",
+    "*.cert",
+    "*.p12",
+    "credentials.json",
+    "credentials/",
+    "secrets.yaml",
+    "secrets.yml"
+  ]
+}

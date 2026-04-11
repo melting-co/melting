@@ -1,226 +1,246 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
 # Run Development Server
-# Starts both the Melting FastAPI backend and Vite frontend dev server
+# Starts backend, frontend, and optionally scraper + cloudflare tunnel.
+# Auto-detects free ports so multiple worktrees can run simultaneously.
 #
-# Usage: ./scripts/run_dev_server.sh [--backend-only] [--debug-logs] [--no-reload]
-#
-# Development: Two servers with hot reload
-#   - Backend:  http://localhost:8000 (API)
-#   - Frontend: http://localhost:5174 (Vite dev server, proxies /api to backend)
-#
-# Production: Run `npm run build` in frontend/, backend serves static files
+# Usage: ./scripts/run_dev_server.sh [options]
+#   --backend-only   Skip frontend
+#   --with-scraper   Also start scraper service
+#   --with-tunnel    Start cloudflare tunnel + update Claude Desktop MCP config
+#   --mcp-dev        Enable MCP dev mode (bypass OAuth with test user)
+#   --port N         Force backend port (default: auto-detect from 8000)
+#   --debug-logs     Enable debug logging
+#   --no-reload      Disable hot reload
 
-set -e
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$PROJECT_ROOT"
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m' # No Color
-
-print_color() {
-    echo -e "${1}${2}${NC}"
-}
-
-# Parse command line arguments
-DEBUG_LOGS=""
-NO_RELOAD=""
-BACKEND_ONLY=""
-MCP_DEV_MODE=""
+# --- Parse args ---
+BACKEND_ONLY="" WITH_SCRAPER="" WITH_TUNNEL="" MCP_DEV="" DEBUG_LOGS="" NO_RELOAD="" FORCED_PORT=""
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --debug-logs)
-            DEBUG_LOGS="true"
-            shift
-            ;;
-        --no-reload)
-            NO_RELOAD="true"
-            shift
-            ;;
-        --backend-only)
-            BACKEND_ONLY="true"
-            shift
-            ;;
-        --mcp-dev)
-            MCP_DEV_MODE="true"
-            shift
-            ;;
-        *)
-            echo "Unknown option: $1"
-            echo "Usage: $0 [--backend-only] [--debug-logs] [--no-reload] [--mcp-dev]"
-            echo "  --backend-only  Only start backend (no frontend)"
-            echo "  --debug-logs    Enable debug logging"
-            echo "  --no-reload     Disable auto-reload on code changes"
-            echo "  --mcp-dev       Enable MCP dev mode (bypass OAuth with test user)"
-            exit 1
-            ;;
+        --backend-only) BACKEND_ONLY=1; shift ;;
+        --with-scraper) WITH_SCRAPER=1; shift ;;
+        --with-tunnel)  WITH_TUNNEL=1; shift ;;
+        --mcp-dev)      MCP_DEV=1; shift ;;
+        --debug-logs)   DEBUG_LOGS=1; shift ;;
+        --no-reload)    NO_RELOAD=1; shift ;;
+        --port)         FORCED_PORT="$2"; shift 2 ;;
+        *) echo "Unknown option: $1"; exit 1 ;;
     esac
 done
 
-# Get project root directory
-PROJECT_ROOT="$( cd "$( dirname "${BASH_SOURCE[0]}" )/.." && pwd )"
-cd "$PROJECT_ROOT"
-
-print_color $BLUE "=== Starting Melting Development Server ==="
-
-# Load environment variables
-if [ -f .env ]; then
-    set -a
-    source .env
-    set +a
-fi
-
-# Check that we're using the expected database
-if [ "$DB_NAME" != "melting_v2_db" ]; then
-    print_color $YELLOW "WARNING: DB_NAME is set to '$DB_NAME', expected 'melting_v2_db'"
-    print_color $YELLOW "Update your .env file if needed:"
-    print_color $YELLOW "  DB_NAME=melting_v2_db"
-    echo ""
-    read -p "Continue anyway? (y/N) " -n 1 -r
-    echo
-    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-        exit 1
-    fi
-fi
-
-# Kill any existing processes on ports 8000 and 5174
-if command -v lsof &> /dev/null; then
-    for port in 8000 5174; do
-        if port_pids=$(lsof -ti:$port 2>/dev/null); then
-            print_color $YELLOW "Killing existing processes on port $port"
-            echo "$port_pids" | xargs kill -9 2>/dev/null
-        fi
+# --- Helpers ---
+find_free_port() {
+    local port=$1
+    while lsof -ti:"$port" &>/dev/null; do
+        port=$((port + 1))
     done
-    sleep 1
-fi
-
-# Create logs directory if it doesn't exist
-mkdir -p logs
-
-# Clear old log files
-> logs/server.log
-> logs/frontend.log
-
-# Set environment variables
-export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$(pwd)/src"
-
-# Server configuration
-HOST="${SERVER_HOST:-0.0.0.0}"
-PORT="${SERVER_PORT:-8000}"
-FRONTEND_PORT="5174"
-
-if [ -n "$DEBUG_LOGS" ]; then
-    export LOG_LEVEL="DEBUG"
-    print_color $YELLOW "Debug logging enabled"
-else
-    export LOG_LEVEL="INFO"
-fi
-
-if [ -n "$NO_RELOAD" ]; then
-    export RELOAD="false"
-    print_color $YELLOW "Auto-reload disabled"
-else
-    export RELOAD="true"
-    print_color $YELLOW "Hot reload enabled"
-fi
-
-if [ -n "$MCP_DEV_MODE" ]; then
-    export MCP_USER_ID="${MCP_USER_ID:-dev-user}"
-    print_color $YELLOW "MCP dev mode enabled (user: $MCP_USER_ID)"
-fi
-
-echo ""
-print_color $BLUE "Backend:  http://localhost:$PORT (API)"
-print_color $BLUE "API docs: http://localhost:$PORT/docs"
-if [ -n "$MCP_DEV_MODE" ]; then
-    print_color $BLUE "MCP:      http://localhost:$PORT/mcp (dev mode)"
-fi
-if [ -z "$BACKEND_ONLY" ]; then
-    print_color $BLUE "Frontend: http://localhost:$FRONTEND_PORT"
-fi
-print_color $BLUE "Database: $DB_NAME"
-echo ""
-
-# Function to cleanup on exit
-cleanup() {
-    print_color $YELLOW "\nShutting down servers..."
-
-    if [ -n "$FRONTEND_PID" ] && kill -0 $FRONTEND_PID 2>/dev/null; then
-        kill $FRONTEND_PID 2>/dev/null
-        wait $FRONTEND_PID 2>/dev/null
-    fi
-
-    if [ -n "$SERVER_PID" ] && kill -0 $SERVER_PID 2>/dev/null; then
-        kill $SERVER_PID 2>/dev/null
-        wait $SERVER_PID 2>/dev/null
-    fi
-
-    print_color $GREEN "Shutdown complete"
+    echo "$port"
 }
 
+BLUE='\033[0;34m' GREEN='\033[0;32m' YELLOW='\033[1;33m' RED='\033[0;31m' NC='\033[0m'
+log() { echo -e "${1}${2}${NC}"; }
+
+# --- Detect worktree / branch ---
+BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
+IS_WORKTREE=""
+if [ -f "$PROJECT_ROOT/.git" ]; then
+    IS_WORKTREE=1
+fi
+
+# --- Load .env ---
+if [ -f .env ]; then
+    set -a; source .env; set +a
+fi
+
+# --- Port allocation ---
+if [ -n "$FORCED_PORT" ]; then
+    BACKEND_PORT="$FORCED_PORT"
+else
+    BACKEND_PORT=$(find_free_port "${SERVER_PORT:-8000}")
+fi
+FRONTEND_PORT=$(find_free_port 5174)
+SCRAPER_PORT=$(find_free_port 8001)
+
+# Ensure scraper port doesn't collide with backend
+if [ "$SCRAPER_PORT" -eq "$BACKEND_PORT" ]; then
+    SCRAPER_PORT=$(find_free_port $((BACKEND_PORT + 1)))
+fi
+
+# Export for the backend process
+export SERVER_PORT="$BACKEND_PORT"
+export MAIN_APP_URL="http://localhost:$BACKEND_PORT"
+export BASE_URL="http://localhost:$BACKEND_PORT"
+export GMAIL_REDIRECT_URI="http://localhost:$BACKEND_PORT/api/gmail/callback"
+
+if [ -n "$WITH_SCRAPER" ]; then
+    export SCRAPER_SERVICE_URL="http://localhost:$SCRAPER_PORT"
+fi
+
+# --- Environment ---
+export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$PROJECT_ROOT/src"
+export LOG_LEVEL="${DEBUG_LOGS:+DEBUG}"
+export LOG_LEVEL="${LOG_LEVEL:-INFO}"
+export RELOAD="${NO_RELOAD:+false}"
+export RELOAD="${RELOAD:-true}"
+
+if [ -n "$MCP_DEV" ]; then
+    export MCP_USER_ID="${MCP_USER_ID:-dev-user}"
+fi
+
+# --- Print banner ---
+echo ""
+log "$BLUE" "=== Melting Dev Server ==="
+if [ -n "$IS_WORKTREE" ]; then
+    log "$YELLOW" "Worktree: $BRANCH"
+else
+    log "$YELLOW" "Branch: $BRANCH"
+fi
+echo ""
+log "$BLUE" "Backend:  http://localhost:$BACKEND_PORT"
+if [ -z "$BACKEND_ONLY" ]; then
+    log "$BLUE" "Frontend: http://localhost:$FRONTEND_PORT"
+fi
+if [ -n "$WITH_SCRAPER" ]; then
+    log "$BLUE" "Scraper:  http://localhost:$SCRAPER_PORT"
+fi
+if [ -n "$MCP_DEV" ]; then
+    log "$BLUE" "MCP:      http://localhost:$BACKEND_PORT/mcp (dev mode)"
+fi
+log "$BLUE" "Database: ${DB_NAME:-unknown}"
+echo ""
+
+# --- Cleanup ---
+PIDS=()
+cleanup() {
+    log "$YELLOW" "\nShutting down..."
+    for pid in "${PIDS[@]}"; do
+        kill "$pid" 2>/dev/null || true
+    done
+    if [ -n "${TUNNEL_PID:-}" ]; then
+        kill "$TUNNEL_PID" 2>/dev/null || true
+    fi
+    wait 2>/dev/null || true
+    log "$GREEN" "Done"
+}
 trap cleanup EXIT INT TERM
 
-# Activate virtual environment
+# --- Activate venv ---
 source venv/bin/activate
+mkdir -p logs
 
-# Start the backend server
-print_color $BLUE "Starting backend..."
+# --- Start cloudflare tunnel (if requested) ---
+if [ -n "$WITH_TUNNEL" ]; then
+    TUNNEL_LOG="/tmp/cloudflared_mcp_${BRANCH}.log"
+    log "$BLUE" "Starting cloudflare tunnel..."
+    cloudflared tunnel --url "http://localhost:$BACKEND_PORT" > "$TUNNEL_LOG" 2>&1 &
+    TUNNEL_PID=$!
+
+    TUNNEL_URL=""
+    for _ in {1..30}; do
+        TUNNEL_URL=$(grep -o 'https://[^[:space:]]*\.trycloudflare\.com' "$TUNNEL_LOG" 2>/dev/null | head -1)
+        [ -n "$TUNNEL_URL" ] && break
+        sleep 1
+    done
+
+    if [ -z "$TUNNEL_URL" ]; then
+        log "$RED" "Failed to get tunnel URL"
+        cat "$TUNNEL_LOG"
+        exit 1
+    fi
+
+    log "$GREEN" "Tunnel: $TUNNEL_URL"
+
+    # Update Claude Desktop config
+    CLAUDE_CONFIG="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
+    MCP_URL="$TUNNEL_URL/mcp"
+    python3 -c "
+import json, os
+config_path = '$CLAUDE_CONFIG'
+config = json.load(open(config_path)) if os.path.exists(config_path) else {}
+config.setdefault('mcpServers', {})
+config['mcpServers']['melting'] = {'command': 'npx', 'args': ['mcp-remote', '$MCP_URL']}
+json.dump(config, open(config_path, 'w'), indent=2)
+print('   Updated Claude Desktop MCP config')
+"
+    log "$YELLOW" "Restart Claude Desktop to pick up the new tunnel URL."
+    echo ""
+fi
+
+# --- Start scraper (if requested) ---
+if [ -n "$WITH_SCRAPER" ]; then
+    SCRAPER_DIR="$PROJECT_ROOT/services/scraper-v2"
+    if [ -d "$SCRAPER_DIR" ]; then
+        log "$BLUE" "Starting scraper on port $SCRAPER_PORT..."
+        (
+            cd "$SCRAPER_DIR"
+            [ -f "../../.env" ] && { set -a; source "../../.env"; set +a; }
+            [ -f ".env" ] && { set -a; source ".env"; set +a; }
+            # Re-export keys the scraper .env may have overwritten
+            [ -f "../../.env" ] && export OPENAI_API_KEY=$(grep "^OPENAI_API_KEY=" "../../.env" | cut -d'=' -f2-)
+            if [ -d ".venv" ]; then source .venv/bin/activate
+            elif [ -d "venv" ]; then source venv/bin/activate
+            fi
+            export PORT=$SCRAPER_PORT
+            exec uvicorn src.app:app --host 0.0.0.0 --port "$PORT" --reload
+        ) > logs/scraper.log 2>&1 &
+        PIDS+=($!)
+        sleep 2
+        if kill -0 "${PIDS[-1]}" 2>/dev/null; then
+            log "$GREEN" "Scraper started (PID: ${PIDS[-1]})"
+        else
+            log "$RED" "Scraper failed — check logs/scraper.log"
+        fi
+    else
+        log "$YELLOW" "services/scraper-v2/ not found — skipping scraper"
+    fi
+fi
+
+# --- Start backend ---
+log "$BLUE" "Starting backend on port $BACKEND_PORT..."
+> logs/server.log
 python src/melting/api/servers/main.py > logs/server.log 2>&1 &
-SERVER_PID=$!
-
+PIDS+=($!)
 sleep 2
 
-if ! kill -0 $SERVER_PID 2>/dev/null; then
-    print_color $RED "Backend failed to start"
-    print_color $YELLOW "Check logs/server.log for errors:"
+if ! kill -0 "${PIDS[-1]}" 2>/dev/null; then
+    log "$RED" "Backend failed to start"
     tail -20 logs/server.log
     exit 1
 fi
-print_color $GREEN "Backend started (PID: $SERVER_PID)"
+log "$GREEN" "Backend started (PID: ${PIDS[-1]})"
 
-# Start the frontend dev server (unless --backend-only)
-if [ -z "$BACKEND_ONLY" ]; then
-    if [ -d "frontend" ]; then
-        print_color $BLUE "Starting frontend..."
+# --- Start frontend ---
+if [ -z "$BACKEND_ONLY" ] && [ -d "frontend" ]; then
+    log "$BLUE" "Starting frontend on port $FRONTEND_PORT..."
+    > logs/frontend.log
+    (
         cd frontend
+        [ ! -d "node_modules" ] && npm install --silent
+        VITE_API_PORT="$BACKEND_PORT" VITE_DEV_PORT="$FRONTEND_PORT" npm run dev
+    ) > logs/frontend.log 2>&1 &
+    PIDS+=($!)
+    sleep 3
 
-        # Install dependencies if needed
-        if [ ! -d "node_modules" ]; then
-            print_color $YELLOW "Installing frontend dependencies..."
-            npm install
-        fi
-
-        VITE_API_PORT="${SERVER_PORT:-8000}" npm run dev > ../logs/frontend.log 2>&1 &
-        FRONTEND_PID=$!
-        cd ..
-
-        sleep 3
-
-        if kill -0 $FRONTEND_PID 2>/dev/null; then
-            print_color $GREEN "Frontend started (PID: $FRONTEND_PID)"
-        else
-            print_color $RED "Frontend failed to start"
-            print_color $YELLOW "Check logs/frontend.log for errors:"
-            tail -20 logs/frontend.log
-            exit 1
-        fi
+    if kill -0 "${PIDS[-1]}" 2>/dev/null; then
+        log "$GREEN" "Frontend started (PID: ${PIDS[-1]})"
     else
-        print_color $YELLOW "frontend/ not found - skipping frontend"
+        log "$RED" "Frontend failed — check logs/frontend.log"
     fi
 fi
 
+# --- Ready ---
 echo ""
-print_color $GREEN "=== Ready ==="
+log "$GREEN" "=== Ready ==="
 if [ -z "$BACKEND_ONLY" ]; then
-    print_color $GREEN "Open http://localhost:$FRONTEND_PORT"
-else
-    print_color $GREEN "Open http://localhost:$PORT"
+    log "$GREEN" "Open http://localhost:$FRONTEND_PORT"
 fi
-print_color $BLUE "Logs: tail -f logs/server.log logs/frontend.log"
-print_color $BLUE "Press Ctrl+C to stop"
+log "$BLUE" "Logs: tail -f logs/server.log logs/frontend.log${WITH_SCRAPER:+ logs/scraper.log}"
+log "$BLUE" "Press Ctrl+C to stop"
 echo ""
 
-# Wait for backend (frontend killed on cleanup)
-wait $SERVER_PID
+# Wait for backend
+wait "${PIDS[0]}" 2>/dev/null || true
