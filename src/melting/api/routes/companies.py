@@ -68,6 +68,24 @@ class UpdateCompanyRequest(BaseModel):
 # =============================================================================
 
 
+@router.get("/jobs/recommended")
+@handle_exceptions
+async def get_recommended_jobs(
+    current_user: RequestContext = Depends(get_current_user),
+    limit: int = Query(200, ge=1, le=500),
+) -> Dict[str, Any]:
+    """Get jobs from all companies the user is tracking."""
+    jobs = await company_manager.get_recommended_jobs(
+        user_id=current_user.user_id,
+        limit=limit,
+    )
+
+    return {
+        "status": "success",
+        "data": jobs,
+    }
+
+
 @router.get("/jobs/{job_id}")
 @handle_exceptions
 async def get_job(job_id: str) -> Dict[str, Any]:
@@ -372,3 +390,39 @@ async def get_company_research(company_id: str) -> Dict[str, Any]:
             **research.report,
         },
     }
+
+
+@router.get("/{company_id}/culture")
+@handle_exceptions
+async def get_company_culture(company_id: str) -> Dict[str, Any]:
+    from melting.core.culture_manager import culture_manager
+
+    review = await culture_manager.get_review(company_id)
+
+    if not review:
+        return {"status": "success", "data": None}
+
+    return {
+        "status": "success",
+        "data": {
+            "company_id": review.company_id,
+            "vibe_tags": review.vibe_tags,
+            "summary": review.summary,
+            "pros": review.pros,
+            "cons": review.cons,
+            "confidence_score": review.confidence_score,
+            "sources_used": review.sources_used,
+            "source_urls": review.source_urls,
+            "generated_at": review.generated_at.isoformat(),
+            "review_status": review.status,
+        },
+    }
+
+
+@router.post("/{company_id}/culture/generate")
+@handle_exceptions
+async def trigger_culture_analysis(company_id: str) -> Dict[str, Any]:
+    from melting.core.culture_manager import culture_manager
+
+    result = await culture_manager.trigger_analysis(company_id)
+    return {"status": "success", "data": result.model_dump(exclude_none=True)}

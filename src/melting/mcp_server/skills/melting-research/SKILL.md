@@ -54,7 +54,82 @@ Generate a comprehensive research report on a target company. Search the web for
 
 4. Call `save_company_report(company_id, report)` to save
 
-## Phase 4: Present Report
+## Phase 4: Extract & Save Signals
+
+While researching, you likely found funding rounds, leadership hires, or major news. Save these as signals so other skills (outreach, discover) can use them.
+
+For each actionable finding from the research:
+
+| What You Found | Signal Category | Signal Type | Data Fields |
+|----------------|-----------------|-------------|-------------|
+| Funding round | `funding` | `funding_round` | `{"amount": "$50M", "round": "Series B", "investors": ["a16z"]}` |
+| Major hire (VP+) | `hiring` | `leadership_hire` | `{"person": "Jane Doe", "role": "VP Engineering"}` |
+| Product launch | `news` | `product_launch` | `{"product": "Name", "details": "..."}` |
+| Expansion/new office | `news` | `expansion` | `{"location": "NYC", "details": "..."}` |
+| Partnership/acquisition | `news` | `partnership` | `{"partner": "Company", "details": "..."}` |
+
+For each signal, call `create_signal(company_id, company_name, category, signal_type, source, source_url, title, signal_date, data)`.
+
+**Only save signals with a specific date and source URL.** Skip vague or undated findings. Duplicates are auto-deduplicated by `source_url`.
+
+Print: `Signals — Saved N signals (funding, hiring, news)`
+
+## Phase 5: Auto-Discover Contacts
+
+After saving the report, check if the company has contacts:
+
+1. Call `get_company_contacts(company_id)`
+2. **If count is 0**: Call `get_user_profile` to get target roles, then call `discover_contacts(company_id, title_keywords=[...])` using keywords derived from the user's target roles
+   - Print: `Contacts — Discovered N contacts`
+3. **If contacts already exist**: Print: `Contacts — N contacts already on file`
+
+This saves the user from having to run a separate discovery step after research.
+
+## Phase 6: Generate Email Hooks
+
+Based on the research report and any signals found, generate 3 ready-to-use outreach angles. These are saved in the report for `melting-outreach` to use later.
+
+Structure as a `email_hooks` field appended to the report JSON:
+
+```json
+{
+  "email_hooks": [
+    {
+      "type": "signal",
+      "hook": "Congrats on the Series B — scaling engineering teams at this stage is exciting, and I've done exactly that at [previous company].",
+      "best_for": "Engineering leaders, VPs"
+    },
+    {
+      "type": "product",
+      "hook": "The approach to [specific product detail] is really smart. I built something similar at [company] and would love to compare notes.",
+      "best_for": "Technical contacts, product leads"
+    },
+    {
+      "type": "culture",
+      "hook": "Your focus on [specific value/practice] resonates — I thrive in that kind of environment and bring [relevant skill].",
+      "best_for": "Recruiters, hiring managers"
+    }
+  ]
+}
+```
+
+**Rules for good hooks:**
+- Reference something **specific** from the research — never generic ("I admire your company")
+- Tie it back to the user's experience (call `get_user_profile` if not already loaded)
+- Each hook should target a different contact type (exec, technical, recruiter)
+- Keep each hook to 1-2 sentences max
+
+Call `save_company_report(company_id, report)` again with the `email_hooks` field added.
+
+Print the hooks:
+```
+Email hooks generated:
+  1. [Signal] "Congrats on the Series B..." → best for engineering leaders
+  2. [Product] "The approach to..." → best for technical contacts
+  3. [Culture] "Your focus on..." → best for recruiters
+```
+
+## Phase 7: Present Report
 
 Print the report in a readable format:
 
@@ -78,6 +153,15 @@ Print the report in a readable format:
 
 **Outlook:** [strategic direction]
 
+**Signals:** [N signals saved — list types]
+
+**Contacts:** [N discovered or already on file]
+
+**Email Hooks:**
+1. [Signal] "..." → best for [audience]
+2. [Product] "..." → best for [audience]
+3. [Culture] "..." → best for [audience]
+
 ## Execution Guidelines
 
 - **Use current information**: Search the web for up-to-date data. Don't rely on stale knowledge.
@@ -86,3 +170,6 @@ Print the report in a readable format:
 - **Focus on relevance**: Prioritize information useful for someone considering working at this company.
 - **Check existing first**: Always check `get_company_report` before generating — don't regenerate unnecessarily.
 - **Save the report**: Always save via `save_company_report` so it's available for other workflows.
+- **Save signals**: Extract actionable signals (funding, hires, news) during research and save them — other skills depend on these.
+- **Auto-discover contacts**: Always check and trigger contact discovery if the company has none — saves the user a step.
+- **Generate hooks**: Every report should end with 3 email hooks ready for outreach. Specific beats generic.

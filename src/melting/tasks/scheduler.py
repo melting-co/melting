@@ -39,6 +39,7 @@ def _get_jobs() -> List[Dict[str, Any]]:
     Jobs are defined here to avoid circular imports (tasks import managers,
     managers import DAOs, etc.).
     """
+    from melting.tasks.daily_digest import run_daily_digest
     from melting.tasks.mcp_oauth_cleanup import run_mcp_oauth_cleanup
     from melting.tasks.sequence_processing import run_sequence_processing
 
@@ -52,6 +53,15 @@ def _get_jobs() -> List[Dict[str, Any]]:
             "name": "Sequence Processing",
             "func": run_sequence_processing,
             "trigger": CronTrigger(hour="0,3,6,9,12,15,18,21", minute=0),
+        },
+        # Daily digest - runs daily at 8:00 AM Eastern
+        # Generates and emails personalized daily digests for all users
+        # covering new signals, job updates, and recommended actions
+        {
+            "id": "daily_digest",
+            "name": "Daily Digest",
+            "func": run_daily_digest,
+            "trigger": CronTrigger(hour=8, minute=0, timezone="US/Eastern"),
         },
         # MCP OAuth cleanup - runs hourly
         # Cleans up expired authorization codes, tokens, and grace period data

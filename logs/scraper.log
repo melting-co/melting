@@ -1,0 +1,198 @@
+2026-03-25 18:24:37 - INFO - Fetched 77 jobs from Greenhouse API: https://boards.greenhouse.io/gusto
+2026-03-25 18:24:37 - INFO - No Lever job board found at https://jobs.lever.co/openai
+2026-03-25 18:24:38 - INFO - Fetched 132 jobs from Ashby API: https://jobs.ashbyhq.com/ramp
+2026-03-25 18:24:38 - INFO - Fetched 72 jobs from WTTJ: thefork
+2026-03-25 18:24:41 - INFO - Fetched 112 jobs from Workday: symbotic/Symbotic
+2026-03-25 18:24:41 - INFO - No Greenhouse job board found at https://boards.greenhouse.io/nonexistentcompany
+2026-03-25 18:24:41 - INFO - [discover] Example Corp: Browser path
+2026-03-25 18:24:41 - INFO - [discover] Test Company: ATS path (greenhouse)
+2026-03-25 18:24:41 - INFO - [discover] Test Company: 1 jobs via greenhouse
+2026-03-25 18:24:41 - INFO - [discover] Example Corp: Collected 1 pages
+2026-03-25 18:24:41 - INFO - [discover] Example Corp: 1 jobs extracted
+2026-03-25 18:24:41 - WARNING - [discover] Example Corp: Pagination limit reached (20 pages), some jobs may be missing
+2026-03-25 18:24:41 - INFO - [discover] Example Corp: Collected 20 pages
+2026-03-25 18:24:41 - INFO - [discover] Example Corp: 0 jobs extracted
+2026-03-25 18:24:41 - ERROR - [discover] Example Corp: Browser discovery failed: Browser timeout
+2026-03-25 18:24:41 - INFO - [discover] Example Corp: Collected 1 pages
+2026-03-25 18:24:41 - ERROR - [discover] Example Corp: Browser discovery failed: OpenAI API error
+2026-03-25 18:24:41 - WARNING - [discover] Test Company: URL failed (https://broken.com/careers): Primary URL failed
+2026-03-25 18:24:41 - WARNING - [discover] Test Company: URL failed (https://broken1.com/careers): URL failed
+2026-03-25 18:24:41 - WARNING - [discover] Test Company: URL failed (https://broken2.com/careers): URL failed
+2026-03-25 18:24:41 - WARNING - [discover] Test Company: URL failed (https://broken3.com/careers): URL failed
+2026-03-25 18:24:41 - INFO - Job enqueued: job-123 (test-company-123)
+2026-03-25 18:24:41 - INFO - Job enqueued: job-123 (test-company-123)
+2026-03-25 18:24:41 - INFO - Duplicate job skipped: test-company-123:career
+2026-03-25 18:24:41 - INFO - Job enqueued: job-1 (company-1)
+2026-03-25 18:24:41 - INFO - Job enqueued: job-2 (company-1)
+2026-03-25 18:24:41 - INFO - Webhook delivered: https://example.com/webhook
+2026-03-25 18:24:41 - WARNING - Webhook attempt 1 failed: Connection failed, retrying in 1s
+2026-03-25 18:24:41 - WARNING - Webhook attempt 2 failed: Connection failed, retrying in 2s
+2026-03-25 18:24:41 - WARNING - Webhook attempt 3 failed: Connection failed, retrying in 4s
+2026-03-25 18:24:41 - ERROR - Webhook failed after 4 attempts: https://example.com/webhook
+2026-03-25 18:24:41 - INFO - Job enqueued: job-1 (company-1)
+2026-03-25 18:24:41 - INFO - Duplicate job skipped: company-1:culture
+2026-03-25 19:02:26 - INFO - Fetched 77 jobs from Greenhouse API: https://boards.greenhouse.io/gusto
+2026-03-25 19:02:26 - INFO - No Lever job board found at https://jobs.lever.co/openai
+2026-03-25 19:02:26 - INFO - Fetched 132 jobs from Ashby API: https://jobs.ashbyhq.com/ramp
+2026-03-25 19:02:27 - INFO - Fetched 72 jobs from WTTJ: thefork
+2026-03-25 19:02:30 - INFO - Fetched 112 jobs from Workday: symbotic/Symbotic
+2026-03-25 19:02:30 - INFO - No Greenhouse job board found at https://boards.greenhouse.io/nonexistentcompany
+2026-03-25 19:02:30 - INFO - [discover] Example Corp: Browser path
+2026-03-25 19:02:30 - INFO - [discover] Test Company: ATS path (greenhouse)
+2026-03-25 19:02:30 - INFO - [discover] Test Company: 1 jobs via greenhouse
+2026-03-25 19:02:30 - INFO - [discover] Example Corp: Collected 1 pages
+2026-03-25 19:02:30 - INFO - [discover] Example Corp: 1 jobs extracted
+2026-03-25 19:02:30 - WARNING - [discover] Example Corp: Pagination limit reached (20 pages), some jobs may be missing
+2026-03-25 19:02:30 - INFO - [discover] Example Corp: Collected 20 pages
+2026-03-25 19:02:30 - INFO - [discover] Example Corp: 0 jobs extracted
+2026-03-25 19:02:30 - ERROR - [discover] Example Corp: Browser discovery failed: Browser timeout
+2026-03-25 19:02:30 - INFO - [discover] Example Corp: Collected 1 pages
+2026-03-25 19:02:30 - ERROR - [discover] Example Corp: Browser discovery failed: OpenAI API error
+2026-03-25 19:02:30 - WARNING - [discover] Test Company: URL failed (https://broken.com/careers): Primary URL failed
+2026-03-25 19:02:30 - WARNING - [discover] Test Company: URL failed (https://broken1.com/careers): URL failed
+2026-03-25 19:02:30 - WARNING - [discover] Test Company: URL failed (https://broken2.com/careers): URL failed
+2026-03-25 19:02:30 - WARNING - [discover] Test Company: URL failed (https://broken3.com/careers): URL failed
+2026-03-25 19:02:30 - INFO - Job enqueued: job-123 (test-company-123)
+2026-03-25 19:02:30 - INFO - Job enqueued: job-123 (test-company-123)
+2026-03-25 19:02:30 - INFO - Duplicate job skipped: test-company-123:career
+2026-03-25 19:02:30 - INFO - Job enqueued: job-1 (company-1)
+2026-03-25 19:02:30 - INFO - Job enqueued: job-2 (company-1)
+2026-03-25 19:02:30 - INFO - Webhook delivered: https://example.com/webhook
+2026-03-25 19:02:30 - WARNING - Webhook attempt 1 failed: Connection failed, retrying in 1s
+2026-03-25 19:02:30 - WARNING - Webhook attempt 2 failed: Connection failed, retrying in 2s
+2026-03-25 19:02:30 - WARNING - Webhook attempt 3 failed: Connection failed, retrying in 4s
+2026-03-25 19:02:30 - ERROR - Webhook failed after 4 attempts: https://example.com/webhook
+2026-03-25 19:02:30 - INFO - Job enqueued: job-1 (company-1)
+2026-03-25 19:02:30 - INFO - Duplicate job skipped: company-1:culture
+2026-03-25 19:02:30 - INFO - Browser requested (active=0, queued=1)
+2026-03-25 19:02:30 - INFO - Browser slot acquired (active=1, queued=0)
+2026-03-25 19:02:30 - INFO - Launching Chrome browser (headless)
+2026-03-25 19:02:35 - INFO - Browser launched: 146.0.7680.165
+2026-03-25 19:02:36 - INFO - Created new page with fingerprint-injected context
+2026-03-25 19:02:36 - INFO - Closed 1 browser contexts
+2026-03-25 19:02:36 - INFO - Browser closed
+2026-03-25 19:02:36 - INFO - Patchright stopped
+2026-03-25 19:02:36 - INFO - Browser released (active=0, queued=0)
+2026-03-25 19:02:36 - INFO - Browser requested (active=0, queued=1)
+2026-03-25 19:02:36 - INFO - Browser slot acquired (active=1, queued=0)
+2026-03-25 19:02:36 - INFO - Launching Chrome browser (headless)
+2026-03-25 19:02:37 - INFO - Browser launched: 146.0.7680.165
+2026-03-25 19:02:37 - INFO - Created new page with fingerprint-injected context
+2026-03-25 19:02:37 - INFO - Closed 1 browser contexts
+2026-03-25 19:02:38 - INFO - Browser closed
+2026-03-25 19:02:38 - INFO - Patchright stopped
+2026-03-25 19:02:38 - INFO - Browser released (active=0, queued=0)
+2026-03-25 19:02:38 - INFO - Browser requested (active=0, queued=1)
+2026-03-25 19:02:38 - INFO - Browser slot acquired (active=1, queued=0)
+2026-03-25 19:02:38 - INFO - Launching Chrome browser (headless)
+2026-03-25 19:02:38 - INFO - Browser launched: 146.0.7680.165
+2026-03-25 19:02:38 - INFO - Created new page with fingerprint-injected context
+2026-03-25 19:02:39 - INFO - Closed 1 browser contexts
+2026-03-25 19:02:39 - INFO - Browser closed
+2026-03-25 19:02:39 - INFO - Patchright stopped
+2026-03-25 19:02:39 - INFO - Browser released (active=0, queued=0)
+2026-03-25 19:02:39 - INFO - Browser requested (active=0, queued=1)
+2026-03-25 19:02:39 - INFO - Browser slot acquired (active=1, queued=0)
+2026-03-25 19:02:39 - INFO - Launching Chrome browser (headless)
+2026-03-25 19:02:39 - INFO - Browser launched: 146.0.7680.165
+2026-03-25 19:02:40 - INFO - Created new page with fingerprint-injected context
+2026-03-25 19:02:40 - INFO - Closed 1 browser contexts
+2026-03-25 19:02:40 - INFO - Browser closed
+2026-03-25 19:02:40 - INFO - Patchright stopped
+2026-03-25 19:02:40 - INFO - Browser released (active=0, queued=0)
+2026-03-25 19:02:40 - INFO - Browser requested (active=0, queued=1)
+2026-03-25 19:02:40 - INFO - Browser slot acquired (active=1, queued=0)
+2026-03-25 19:02:40 - INFO - Launching Chrome browser (headless)
+2026-03-25 19:02:40 - INFO - Browser launched: 146.0.7680.165
+2026-03-25 19:02:41 - INFO - Created new page with fingerprint-injected context
+2026-03-25 19:02:41 - INFO - Closed 1 browser contexts
+2026-03-25 19:02:41 - INFO - Browser closed
+2026-03-25 19:02:41 - INFO - Patchright stopped
+2026-03-25 19:02:41 - INFO - Browser released (active=0, queued=0)
+2026-03-25 19:02:41 - INFO - Browser requested (active=0, queued=1)
+2026-03-25 19:02:41 - INFO - Browser slot acquired (active=1, queued=0)
+2026-03-25 19:02:41 - INFO - Launching Chrome browser (headless)
+2026-03-25 19:02:42 - INFO - Browser launched: 146.0.7680.165
+2026-03-25 19:02:42 - INFO - Created new page with fingerprint-injected context
+2026-03-25 19:02:42 - INFO - Closed 1 browser contexts
+2026-03-25 19:02:42 - INFO - Browser closed
+2026-03-25 19:02:42 - INFO - Patchright stopped
+2026-03-25 19:02:42 - INFO - Browser released (active=0, queued=0)
+2026-03-25 19:03:21 - INFO - Fetched 77 jobs from Greenhouse API: https://boards.greenhouse.io/gusto
+2026-03-25 19:03:22 - INFO - No Lever job board found at https://jobs.lever.co/openai
+2026-03-25 19:03:22 - INFO - Fetched 132 jobs from Ashby API: https://jobs.ashbyhq.com/ramp
+2026-03-25 19:03:23 - INFO - Fetched 72 jobs from WTTJ: thefork
+2026-03-25 19:03:26 - INFO - Fetched 112 jobs from Workday: symbotic/Symbotic
+2026-03-25 19:03:26 - INFO - No Greenhouse job board found at https://boards.greenhouse.io/nonexistentcompany
+2026-03-25 19:03:26 - INFO - [discover] Example Corp: Browser path
+2026-03-25 19:03:26 - INFO - [discover] Test Company: ATS path (greenhouse)
+2026-03-25 19:03:26 - INFO - [discover] Test Company: 1 jobs via greenhouse
+2026-03-25 19:03:26 - INFO - [discover] Example Corp: Collected 1 pages
+2026-03-25 19:03:26 - INFO - [discover] Example Corp: 1 jobs extracted
+2026-03-25 19:03:26 - WARNING - [discover] Example Corp: Pagination limit reached (20 pages), some jobs may be missing
+2026-03-25 19:03:26 - INFO - [discover] Example Corp: Collected 20 pages
+2026-03-25 19:03:26 - INFO - [discover] Example Corp: 0 jobs extracted
+2026-03-25 19:03:26 - ERROR - [discover] Example Corp: Browser discovery failed: Browser timeout
+2026-03-25 19:03:26 - INFO - [discover] Example Corp: Collected 1 pages
+2026-03-25 19:03:26 - ERROR - [discover] Example Corp: Browser discovery failed: OpenAI API error
+2026-03-25 19:03:26 - WARNING - [discover] Test Company: URL failed (https://broken.com/careers): Primary URL failed
+2026-03-25 19:03:26 - WARNING - [discover] Test Company: URL failed (https://broken1.com/careers): URL failed
+2026-03-25 19:03:26 - WARNING - [discover] Test Company: URL failed (https://broken2.com/careers): URL failed
+2026-03-25 19:03:26 - WARNING - [discover] Test Company: URL failed (https://broken3.com/careers): URL failed
+2026-03-25 19:03:26 - INFO - Job enqueued: job-123 (test-company-123)
+2026-03-25 19:03:26 - INFO - Job enqueued: job-123 (test-company-123)
+2026-03-25 19:03:26 - INFO - Duplicate job skipped: test-company-123:career
+2026-03-25 19:03:26 - INFO - Job enqueued: job-1 (company-1)
+2026-03-25 19:03:26 - INFO - Job enqueued: job-2 (company-1)
+2026-03-25 19:03:26 - INFO - Webhook delivered: https://example.com/webhook
+2026-03-25 19:03:26 - WARNING - Webhook attempt 1 failed: Connection failed, retrying in 1s
+2026-03-25 19:03:26 - WARNING - Webhook attempt 2 failed: Connection failed, retrying in 2s
+2026-03-25 19:03:26 - WARNING - Webhook attempt 3 failed: Connection failed, retrying in 4s
+2026-03-25 19:03:26 - ERROR - Webhook failed after 4 attempts: https://example.com/webhook
+2026-03-25 19:03:26 - INFO - Job enqueued: job-1 (company-1)
+2026-03-25 19:03:26 - INFO - Duplicate job skipped: company-1:culture
+2026-03-25 19:08:27 - INFO - Fetched 77 jobs from Greenhouse API: https://boards.greenhouse.io/gusto
+2026-03-25 19:08:29 - INFO - No Lever job board found at https://jobs.lever.co/openai
+2026-03-25 19:08:29 - INFO - Fetched 132 jobs from Ashby API: https://jobs.ashbyhq.com/ramp
+2026-03-25 19:08:30 - INFO - Fetched 72 jobs from WTTJ: thefork
+2026-03-25 19:08:33 - INFO - Fetched 112 jobs from Workday: symbotic/Symbotic
+2026-03-25 19:08:33 - INFO - No Greenhouse job board found at https://boards.greenhouse.io/nonexistentcompany
+2026-03-25 19:08:33 - INFO - [discover] Example Corp: Browser path
+2026-03-25 19:08:33 - INFO - [discover] Test Company: ATS path (greenhouse)
+2026-03-25 19:08:33 - INFO - [discover] Test Company: 1 jobs via greenhouse
+2026-03-25 19:08:33 - INFO - [discover] Example Corp: Collected 1 pages
+2026-03-25 19:08:33 - INFO - [discover] Example Corp: 1 jobs extracted
+2026-03-25 19:08:33 - WARNING - [discover] Example Corp: Pagination limit reached (20 pages), some jobs may be missing
+2026-03-25 19:08:33 - INFO - [discover] Example Corp: Collected 20 pages
+2026-03-25 19:08:33 - INFO - [discover] Example Corp: 0 jobs extracted
+2026-03-25 19:08:33 - ERROR - [discover] Example Corp: Browser discovery failed: Browser timeout
+2026-03-25 19:08:33 - INFO - [discover] Example Corp: Collected 1 pages
+2026-03-25 19:08:33 - ERROR - [discover] Example Corp: Browser discovery failed: OpenAI API error
+2026-03-25 19:08:33 - WARNING - [discover] Test Company: URL failed (https://broken.com/careers): Primary URL failed
+2026-03-25 19:08:33 - WARNING - [discover] Test Company: URL failed (https://broken1.com/careers): URL failed
+2026-03-25 19:08:33 - WARNING - [discover] Test Company: URL failed (https://broken2.com/careers): URL failed
+2026-03-25 19:08:33 - WARNING - [discover] Test Company: URL failed (https://broken3.com/careers): URL failed
+2026-03-25 19:08:33 - INFO - Job enqueued: job-123 (test-company-123)
+2026-03-25 19:08:33 - INFO - Job enqueued: job-123 (test-company-123)
+2026-03-25 19:08:33 - INFO - Duplicate job skipped: test-company-123:career
+2026-03-25 19:08:33 - INFO - Job enqueued: job-1 (company-1)
+2026-03-25 19:08:33 - INFO - Job enqueued: job-2 (company-1)
+2026-03-25 19:08:33 - INFO - Webhook delivered: https://example.com/webhook
+2026-03-25 19:08:33 - WARNING - Webhook attempt 1 failed: Connection failed, retrying in 1s
+2026-03-25 19:08:33 - WARNING - Webhook attempt 2 failed: Connection failed, retrying in 2s
+2026-03-25 19:08:33 - WARNING - Webhook attempt 3 failed: Connection failed, retrying in 4s
+2026-03-25 19:08:33 - ERROR - Webhook failed after 4 attempts: https://example.com/webhook
+2026-03-25 19:08:33 - INFO - Job enqueued: job-1 (company-1)
+2026-03-25 19:08:33 - INFO - Duplicate job skipped: company-1:culture
+2026-03-29 14:53:28 - INFO - Job enqueued: job-123 (test-company-123)
+2026-03-29 14:53:28 - INFO - Job enqueued: job-123 (test-company-123)
+2026-03-29 14:53:28 - INFO - Duplicate job skipped: test-company-123:career
+2026-03-29 14:53:28 - INFO - Job enqueued: job-1 (company-1)
+2026-03-29 14:53:28 - INFO - Job enqueued: job-2 (company-1)
+2026-03-29 14:53:28 - INFO - Webhook delivered: https://example.com/webhook
+2026-03-29 14:53:28 - WARNING - Webhook attempt 1 failed: Connection failed, retrying in 1s
+2026-03-29 14:53:28 - WARNING - Webhook attempt 2 failed: Connection failed, retrying in 2s
+2026-03-29 14:53:28 - WARNING - Webhook attempt 3 failed: Connection failed, retrying in 4s
+2026-03-29 14:53:28 - ERROR - Webhook failed after 4 attempts: https://example.com/webhook
+2026-03-29 14:53:28 - INFO - Job enqueued: job-1 (company-1)
+2026-03-29 14:53:28 - INFO - Duplicate job skipped: company-1:culture

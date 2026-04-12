@@ -7,7 +7,9 @@ import { CompanyJobsKanban } from './CompanyJobsKanban';
 import { JobDetailModal } from '@/components/pipeline';
 import { ScheduleInterviewModal, AddActivityModal, ApplyWorkflowModal } from '@/components/job/modals';
 import { useTrackJob, useDiscoverJobs, useTrackedJobIds, useJobTimeline, useJobNotes, useInterviews, useJobActivity, useUpdateCareerPageUrl } from '@/hooks';
+import { useProfile } from '@/hooks/useProfile';
 import { cn } from '@/lib/utils';
+import { scoreJobMatch, MAX_MATCH_CRITERIA } from '@/lib/jobMatching';
 import type { Job, JobTrackingStatus, TrackedJob, JobActivity, ActivityType, ApplicationState } from '@/types';
 import type { TrackedJobRecord } from '@/hooks';
 
@@ -34,6 +36,7 @@ function formatTimeSinceScrape(lastScrapeAt: string): string {
   return new Date(lastScrapeAt).toLocaleDateString();
 }
 
+
 interface JobsTabProps {
   companyId: string;
   companyName?: string;
@@ -55,6 +58,10 @@ export function JobsTab({ companyId, companyName, jobs = [], isLoading = false, 
   const [viewMode, setViewMode] = useState<JobViewMode>('all');
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
   const [selectedJob, setSelectedJob] = useState<TrackedJob | null>(null);
+
+  // Fetch user profile for job matching
+  const { userContext } = useProfile();
+  const profile = userContext?.profile;
 
   // Fetch tracked job IDs and tracking data from API
   const { trackedJobIds, trackingData, refetch: refetchTrackedJobs } = useTrackedJobIds(companyId);
@@ -143,7 +150,16 @@ export function JobsTab({ companyId, companyName, jobs = [], isLoading = false, 
     }
   }, [updateStatus, refetchTrackedJobs]);
 
-  // Filter jobs by search term and view mode
+  // Compute match scores for all jobs
+  const jobMatchScores = useMemo(() => {
+    const scores = new Map<string, number>();
+    for (const job of jobs) {
+      scores.set(job.id, scoreJobMatch(job, profile));
+    }
+    return scores;
+  }, [jobs, profile]);
+
+  // Filter jobs by search term and view mode, then sort by match score
   const filteredJobs = useMemo(() => {
     let result = jobs;
 
@@ -162,8 +178,19 @@ export function JobsTab({ companyId, companyName, jobs = [], isLoading = false, 
       );
     }
 
+    // Sort: matched jobs first (by score desc), then by posted date
+    result = [...result].sort((a, b) => {
+      const scoreA = jobMatchScores.get(a.id) ?? 0;
+      const scoreB = jobMatchScores.get(b.id) ?? 0;
+      if (scoreA !== scoreB) return scoreB - scoreA;
+      // Secondary sort by posted date (newest first)
+      const dateA = a.posted_at ? new Date(a.posted_at).getTime() : 0;
+      const dateB = b.posted_at ? new Date(b.posted_at).getTime() : 0;
+      return dateB - dateA;
+    });
+
     return result;
-  }, [jobs, filter, viewMode, savedJobIds]);
+  }, [jobs, filter, viewMode, savedJobIds, jobMatchScores]);
 
   // Count of saved jobs for badge
   const savedJobCount = useMemo(() => {
@@ -394,6 +421,7 @@ export function JobsTab({ companyId, companyName, jobs = [], isLoading = false, 
               trackingRecord={trackingData.get(job.id)}
               onRefreshTracking={refetchTrackedJobs}
               companyName={companyName}
+              matchScore={jobMatchScores.get(job.id) ?? 0}
             />
           ))}
         </div>
@@ -425,9 +453,10 @@ interface ExpandableJobCardProps {
   trackingRecord?: TrackedJobRecord;
   onRefreshTracking?: () => void;
   companyName?: string;
+  matchScore?: number;
 }
 
-function ExpandableJobCard({ job, isExpanded, onToggle, isSaved, isSaving, onSave, onUntrack, trackingRecord, onRefreshTracking, companyName }: ExpandableJobCardProps) {
+function ExpandableJobCard({ job, isExpanded, onToggle, isSaved, isSaving, onSave, onUntrack, trackingRecord, onRefreshTracking, companyName, matchScore = 0 }: ExpandableJobCardProps) {
   const [activeTab, setActiveTab] = useState<JobCardTab>('overview');
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [showActivityModal, setShowActivityModal] = useState(false);
@@ -505,6 +534,12 @@ function ExpandableJobCard({ job, isExpanded, onToggle, isSaved, isSaving, onSav
           </div>
         </div>
         <div className="flex items-center gap-3">
+          {matchScore > 0 && (
+            <Badge className="bg-violet-500/15 text-violet-600 border-violet-500/30 text-xs">
+              <BarChart3 className="w-3 h-3 mr-1" />
+              {matchScore}/{MAX_MATCH_CRITERIA}
+            </Badge>
+          )}
           {isSaved ? (
             <Badge className="bg-success/25 text-success border-success/30 text-xs">
               <Check className="w-3 h-3 mr-1" />
@@ -627,6 +662,7 @@ function ExpandableJobCard({ job, isExpanded, onToggle, isSaved, isSaving, onSav
                     onScheduleInterview={() => setShowScheduleModal(true)}
                     trackingRecord={trackingRecord}
                     companyName={companyName}
+                    matchScore={matchScore}
                   />
                 )}
 
@@ -693,9 +729,10 @@ interface JobOverviewContentProps {
   onScheduleInterview?: () => void;
   trackingRecord?: TrackedJobRecord;
   companyName?: string;
+  matchScore?: number;
 }
 
-function JobOverviewContent({ job, salary, locationCity, description, requirements, skills, isSaved, onScheduleInterview, trackingRecord, companyName }: JobOverviewContentProps) {
+function JobOverviewContent({ job, salary, locationCity, description, requirements, skills, isSaved, onScheduleInterview, trackingRecord, companyName, matchScore = 0 }: JobOverviewContentProps) {
   const [showApplyModal, setShowApplyModal] = useState(false);
 
   // Application state from tracking record
@@ -733,10 +770,15 @@ function JobOverviewContent({ job, salary, locationCity, description, requiremen
             <p className="text-[10px] text-muted-foreground">Location</p>
           </div>
         </div>
-        <div className="flex items-center gap-2.5 p-2.5 rounded-lg bg-secondary/50">
-          <BarChart3 className="w-3.5 h-3.5 text-violet-600" />
+        <div className={cn(
+          "flex items-center gap-2.5 p-2.5 rounded-lg",
+          matchScore > 0 ? "bg-violet-500/10" : "bg-secondary/50"
+        )}>
+          <BarChart3 className={cn("w-3.5 h-3.5", matchScore > 0 ? "text-violet-600" : "text-muted-foreground")} />
           <div>
-            <p className="text-xs font-medium text-foreground">—</p>
+            <p className={cn("text-xs font-medium", matchScore > 0 ? "text-violet-600" : "text-foreground")}>
+              {matchScore > 0 ? `${matchScore}/${MAX_MATCH_CRITERIA}` : '—'}
+            </p>
             <p className="text-[10px] text-muted-foreground">Match</p>
           </div>
         </div>

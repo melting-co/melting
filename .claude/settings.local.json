@@ -1,0 +1,31 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(source venv/bin/activate && pip install jinja2 2>&1 | tail -5)",
+      "Bash(grep -r \"recommended\\\\|Recommended\" /Users/saikamara/code/startup/melting/frontend/src/components --include=\"*.tsx\" -l 2>/dev/null | head -10)",
+      "Bash(ls -la /Users/saikamara/code/startup/melting/frontend/src/pages/ | grep -i -E \"\\\\.tsx$\")",
+      "Bash(cd /Users/saikamara/code/startup/melting && source venv/bin/activate && python -c \"from melting.api.routes.companies import router; print\\('Route import OK'\\)\")",
+      "Bash(cd /Users/saikamara/code/startup/melting && source venv/bin/activate && PYTHONPATH=src python -c \"from melting.api.routes.companies import router; print\\('Route import OK'\\)\")",
+      "Bash(source venv/bin/activate)",
+      "Bash(python -m pytest tests/unit/test_digest_manager.py -v)",
+      "Bash(python3 -c \"import melting\")",
+      "Bash(find /Users/saidukamara/code/startup/melting -name activate -path */bin/*)",
+      "Bash(psql:*)",
+      "Bash(pip install:*)",
+      "Bash(ls:*)",
+      "Bash(python3 -m venv .venv)",
+      "Bash(source .venv/bin/activate)",
+      "Bash(PGPASSWORD=melting psql -h localhost -p 5432 -U melting -d melting_test_v2 -f scripts/migrations/v2.16.0_to_v2.17.0_add_culture_review.sql 2>&1)",
+      "Bash(python -m pytest tests/integration/test_company_manager.py -k \"TestCultureReview\" -v)",
+      "Bash(python -m pytest tests/integration/test_company_manager.py::TestCultureReview -v)",
+      "Bash(python -m pytest tests/test_culture.py -v)",
+      "Bash(python -m pytest tests/integration/test_companies_dao.py::TestCultureReview -v)",
+      "Bash(./tests/run_tests.sh)",
+      "Bash(python -m pytest tests/ -v)",
+      "Bash(source /Users/saidukamara/code/startup/melting/services/scraper-v2/.venv/bin/activate)",
+      "Bash(PYTHONPATH=src:$PYTHONPATH python -m pytest tests/integration/test_company_manager.py::TestCultureReview tests/integration/test_companies_dao.py::TestCultureReview -v)",
+      "Bash(source /Users/saidukamara/code/startup/melting/scripts/run_dev_server.sh)",
+      "Bash(python3 -c \"from cryptography.fernet import Fernet; print\\(Fernet.generate_key\\(\\).decode\\(\\)\\)\")"
+    ]
+  }
+}

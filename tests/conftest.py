@@ -81,6 +81,7 @@ async def clean_database():
         await conn.execute("""
             TRUNCATE TABLE
                 gmail_test_requests,
+                digest_history,
                 interviews,
                 pending_signals,
                 signals,

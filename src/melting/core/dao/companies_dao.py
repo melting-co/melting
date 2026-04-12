@@ -244,6 +244,10 @@ class CompaniesDAO(BaseDAO):
                 "news_updated_at",
                 "signals",
                 "signals_updated_at",
+                "culture_review_status",
+                "culture_review",
+                "culture_review_generated_at",
+                "culture_review_error",
             }
 
             for field, value in updates.items():
@@ -251,7 +255,7 @@ class CompaniesDAO(BaseDAO):
                     continue
 
                 # Handle JSONB fields
-                if field in {"enrichment", "research_report", "signals"}:
+                if field in {"enrichment", "research_report", "signals", "culture_review"}:
                     value = dict_to_jsonb(value)
                     update_fields.append(f"{field} = ${param_num}::jsonb")
                 else:
@@ -383,6 +387,36 @@ class CompaniesDAO(BaseDAO):
             return [Job(**dict(row)) for row in rows]
 
         return await self._execute_query(query, "Failed to fetch jobs")
+
+    async def get_jobs_for_tracked_companies(
+        self,
+        user_id: str,
+        active_only: bool = True,
+        limit: int = 200,
+    ) -> List[Dict[str, Any]]:
+        """Get jobs from all companies the user is tracking, with company info."""
+
+        async def query(conn):
+            active_filter = "AND j.is_active = TRUE" if active_only else ""
+            rows = await conn.fetch(
+                f"""
+                SELECT j.*, c.name AS company_name, c.domain AS company_domain,
+                       c.logo_url AS company_logo_url
+                FROM jobs j
+                JOIN company_tracking ct ON ct.company_id = j.company_id
+                JOIN companies c ON c.id = j.company_id
+                WHERE ct.user_id = $1 {active_filter}
+                ORDER BY j.posted_at DESC NULLS LAST
+                LIMIT $2
+                """,  # noqa: SQL-safe - active_filter is hardcoded
+                user_id,
+                limit,
+            )
+            return [dict(row) for row in rows]
+
+        return await self._execute_query(
+            query, "Failed to fetch jobs for tracked companies"
+        )
 
     async def get_job_by_url(self, company_id: str, application_url: str) -> Optional[Job]:
         """Get job by company and application URL (unique constraint)."""
@@ -1063,6 +1097,8 @@ class CompaniesDAO(BaseDAO):
             return None
 
         return await self._execute_query(query, "Failed to fetch research report")
+
+    # Culture review methods moved to culture_dao.py
 
     async def set_research_status(self, company_id: str, status: str) -> bool:
         """

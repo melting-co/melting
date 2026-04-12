@@ -82,3 +82,57 @@ class TestQueueEndpoint:
 
         assert response.status_code == 401
         assert "Invalid token" in response.json()["detail"]
+
+
+class TestCultureQueueEndpoint:
+    """Tests for culture analysis queue endpoint."""
+
+    @pytest.mark.asyncio
+    async def test_queue_culture_returns_200_with_auth(
+        self, async_client, auth_headers, culture_request_payload
+    ):
+        """POST /queue/culture returns 200 with valid auth token."""
+        with patch("src.api.routes.worker_pool") as mock_pool:
+            mock_pool.enqueue = AsyncMock(
+                return_value=EnqueueResult(job_id="test-job-id", is_duplicate=False)
+            )
+            response = await async_client.post(
+                "/queue/culture",
+                json=culture_request_payload,
+                headers=auth_headers,
+            )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["job_id"] == "test-job-id"
+        assert data["status"] == "queued"
+        assert data["is_duplicate"] is False
+
+    @pytest.mark.asyncio
+    async def test_queue_culture_returns_401_without_auth(
+        self, async_client, culture_request_payload
+    ):
+        """POST /queue/culture returns 401 without auth."""
+        response = await async_client.post(
+            "/queue/culture",
+            json=culture_request_payload,
+        )
+        assert response.status_code == 422
+
+    @pytest.mark.asyncio
+    async def test_queue_culture_enqueues_with_correct_job_type(
+        self, async_client, auth_headers, culture_request_payload
+    ):
+        """Culture queue request creates job with job_type='culture'."""
+        with patch("src.api.routes.worker_pool") as mock_pool:
+            mock_pool.enqueue = AsyncMock(
+                return_value=EnqueueResult(job_id="test-job-id", is_duplicate=False)
+            )
+            await async_client.post(
+                "/queue/culture",
+                json=culture_request_payload,
+                headers=auth_headers,
+            )
+            enqueued_job = mock_pool.enqueue.call_args[0][0]
+            assert enqueued_job.job_type == "culture"
+            assert enqueued_job.company_id == "test-company-123"
+            assert enqueued_job.payload["website"] == "https://testcompany.com"

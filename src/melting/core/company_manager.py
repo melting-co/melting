@@ -143,6 +143,16 @@ class CompanyManager:
 
         app_logger.info(f"Created company: {data['name']} (ID: {company.id})")
 
+        # Auto-trigger culture analysis if company has a website
+        if company.website:
+            from melting.core.culture_manager import culture_manager
+            await culture_manager.queue_for_company(
+                company_id=company.id,
+                company_name=company.name,
+                website=company.website,
+                career_page_url=company.career_page_url,
+            )
+
         return company
 
     async def search(
@@ -237,6 +247,18 @@ class CompanyManager:
             company_id=company_id,
             department=department,
             active_only=active_only,
+            limit=limit,
+        )
+
+    async def get_recommended_jobs(
+        self,
+        user_id: str,
+        limit: int = 200,
+    ) -> List[Dict[str, Any]]:
+        """Get jobs from all companies the user is tracking."""
+        return await companies_dao.get_jobs_for_tracked_companies(
+            user_id=user_id,
+            active_only=True,
             limit=limit,
         )
 
@@ -858,9 +880,7 @@ class CompanyManager:
             "company_name": company.name,
         }
 
-    # =========================================================================
-    # HELPERS
-    # =========================================================================
+    # Culture methods delegated to culture_manager (melting.core.culture_manager)
 
     def _map_apollo_to_company(self, domain: str, org: Dict[str, Any]) -> Dict[str, Any]:
         """Map Apollo organization data to company fields."""

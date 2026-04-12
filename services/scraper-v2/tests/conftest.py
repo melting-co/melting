@@ -42,6 +42,18 @@ def career_request_payload() -> dict:
 
 
 @pytest.fixture
+def culture_request_payload() -> dict:
+    """Valid culture analysis request payload."""
+    return {
+        "company_id": "test-company-123",
+        "company_name": "Test Company",
+        "website": "https://testcompany.com",
+        "career_page_url": "https://testcompany.com/careers",
+        "webhook_url": "https://example.com/webhook",
+    }
+
+
+@pytest.fixture
 def queued_job() -> QueuedJob:
     """Sample queued job."""
     return QueuedJob(

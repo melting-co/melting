@@ -13,6 +13,7 @@ from src.jobs import fetch_job_content
 
 from .models import (
     CareerScrapeRequest,
+    CultureQueueRequest,
     FetchJobRequest,
     HealthResponse,
     JobDetailQueueResponse,
@@ -52,6 +53,32 @@ async def queue_career_scrape(
                 "company_name": request.company_name,
                 "detected_ats": request.detected_ats,
                 "alternative_sources": request.alternative_sources,
+            },
+            webhook_url=request.webhook_url,
+        )
+    )
+    return QueueResponse(
+        job_id=result.job_id,
+        status="queued",
+        is_duplicate=result.is_duplicate,
+    )
+
+
+@router.post("/queue/culture")
+async def queue_culture_analysis(
+    request: CultureQueueRequest,
+    _: str = Depends(verify_auth),
+) -> QueueResponse:
+    """Queue a culture analysis job."""
+    result = await worker_pool.enqueue(
+        QueuedJob(
+            id=str(uuid4()),
+            job_type="culture",
+            company_id=request.company_id,
+            payload={
+                "website": request.website,
+                "company_name": request.company_name,
+                "career_page_url": request.career_page_url,
             },
             webhook_url=request.webhook_url,
         )

@@ -104,6 +104,8 @@ class WorkerPool:
 
         if job.job_type == "career":
             return await self._process_career_job(payload)
+        elif job.job_type == "culture":
+            return await self._process_culture_job(payload)
         elif job.job_type == "job_detail":
             return await self._process_job_detail(job, payload)
         else:
@@ -126,6 +128,17 @@ class WorkerPool:
             "pages_scraped": result.pages_scraped,
             "pagination_limited": result.pagination_limited,
         }
+
+    async def _process_culture_job(self, payload: dict) -> dict:
+        from src.culture.analyzer import analyze_company_culture
+
+        result = await analyze_company_culture(
+            company_name=payload["company_name"],
+            website=payload["website"],
+            career_page_url=payload.get("career_page_url"),
+        )
+
+        return {"scraped_content": result}
 
     async def _process_job_detail(self, job: QueuedJob, payload: dict) -> dict:
         """Process job detail fetch."""

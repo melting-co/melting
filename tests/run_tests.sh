@@ -153,7 +153,7 @@ export PGPASSWORD="${DB_PASSWORD}"
 print_info "Checking V2 test database..."
 if ! psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d melting_test_v2 -c "SELECT 1" > /dev/null 2>&1; then
     print_warning "V2 test database not found, creating it..."
-    if ! "$PROJECT_ROOT/scripts/setup_test_database_v2.sh"; then
+    if ! "$PROJECT_ROOT/scripts/setup_test_database.sh"; then
         print_error "Failed to create V2 test database!"
         exit 1
     fi
@@ -161,7 +161,7 @@ fi
 print_success "V2 test database ready"
 
 # Build pytest command
-PYTEST_CMD="pytest"
+PYTEST_CMD="python -m pytest"
 PYTEST_ARGS=""
 
 # Add verbosity for tracebacks

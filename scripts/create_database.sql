@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform (V2 rewrite)
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v2.13.0
--- Last Updated: 2026-03-11
+-- Schema Version: v2.16.0
+-- Last Updated: 2026-03-19
 --
 -- Version History:
+-- v2.16.0 - Add digest_history table for daily digest audit trail
 -- v2.13.0 - Create interviews table for first-class interview tracking
 -- v2.12.0 - Rename gmail_* columns to external_* for multi-channel support, drop gmail_thread_ids
 -- v2.11.0 - Add alternative_sources column for fallback career page URLs
@@ -312,6 +313,13 @@ CREATE TABLE companies (
     signals JSONB,
     signals_updated_at TIMESTAMPTZ,
 
+    -- Culture review fields
+    culture_review_status VARCHAR(20),
+    culture_review JSONB,
+    culture_review_generated_at TIMESTAMPTZ,
+    culture_review_error TEXT,
+    culture_scraped_content JSONB,
+
     -- Timestamps
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -321,6 +329,7 @@ CREATE TABLE companies (
 CREATE INDEX idx_companies_name ON companies(name);
 CREATE INDEX idx_companies_domain ON companies(domain);
 CREATE INDEX idx_companies_apollo_id ON companies(apollo_id);
+CREATE INDEX idx_companies_culture_review_status ON companies(culture_review_status);
 CREATE UNIQUE INDEX idx_companies_domain_lower ON companies(LOWER(domain)) WHERE domain IS NOT NULL;
 CREATE INDEX idx_companies_jobs_scrape_status ON companies(jobs_scrape_status);
 CREATE INDEX idx_companies_contact_search_status ON companies(contact_search_status)
@@ -1186,12 +1195,32 @@ CREATE TRIGGER update_interviews_updated_at
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- ============================================
+-- DIGEST HISTORY (Daily digest audit trail)
+-- ============================================
+
+CREATE TABLE digest_history (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    digest_date DATE NOT NULL,
+    digest_json JSONB NOT NULL,
+    email_sent BOOLEAN DEFAULT FALSE,
+    email_message_id VARCHAR(255),
+    error_message TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+
+    UNIQUE(user_id, digest_date)
+);
+
+CREATE INDEX idx_digest_history_user ON digest_history(user_id);
+CREATE INDEX idx_digest_history_date ON digest_history(digest_date);
+
+-- ============================================
 -- SCHEMA VERSION REGISTRATION
 -- ============================================
 
 -- Register current schema version
 INSERT INTO schema_migrations (version, description)
-VALUES ('2.13.0', 'Create interviews table for first-class interview tracking')
+VALUES ('2.16.0', 'Add digest_history table for daily digest audit trail')
 ON CONFLICT DO NOTHING;
 
 -- ============================================
@@ -1218,6 +1247,6 @@ WHERE schemaname = 'public'
         'company_tracking', 'job_tracking', 'contact_tracking',
         'sequences', 'outreach_messages', 'outreach_templates',
         'job_activities', 'contact_activities',
-        'applications', 'api_usage', 'tasks', 'interviews', 'schema_migrations'
+        'applications', 'api_usage', 'tasks', 'interviews', 'digest_history', 'schema_migrations'
     )
 ORDER BY tablename;

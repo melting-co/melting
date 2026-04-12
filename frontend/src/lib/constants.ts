@@ -67,6 +67,9 @@ export const API_ENDPOINTS = {
     GET: (id: string) => `/api/companies/${id}`,
     UPDATE_CAREER_PAGE: (id: string) => `/api/companies/${id}/career-page`,
 
+    // Cross-company recommended jobs
+    RECOMMENDED_JOBS: '/api/companies/jobs/recommended',
+
     // Jobs (nested under company)
     JOBS: (companyId: string) => `/api/companies/${companyId}/jobs`,
     DISCOVER_JOBS: (companyId: string) => `/api/companies/${companyId}/jobs/discover`,

@@ -16,6 +16,16 @@ class CareerScrapeRequest(BaseModel):
     alternative_sources: Optional[List[str]] = None
 
 
+class CultureQueueRequest(BaseModel):
+    """Request to queue a culture analysis."""
+
+    company_id: str
+    company_name: str
+    website: str
+    career_page_url: Optional[str] = None
+    webhook_url: str
+
+
 class QueueResponse(BaseModel):
     """Response after queuing a job."""
 

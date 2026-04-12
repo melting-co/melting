@@ -18,7 +18,21 @@ Sweep all tracked companies for new job listings. Trigger discovery for stale co
 
 If no tracked companies, tell the user "No tracked companies! Track some companies first." and stop.
 
-## Phase 1: Categorize Companies
+## Phase 1: Prioritize & Categorize Companies
+
+### Step 1: Sort by Priority
+
+Sort tracked companies before processing — discover the most promising companies first:
+
+| Priority | Criteria | Why |
+|----------|----------|-----|
+| 1 | **High interest** companies | User explicitly marked these as important |
+| 2 | **Recent signals** (funding, hiring, news) | Active companies are more likely to have new jobs |
+| 3 | **Never discovered** (`last_discovered_at` is null) | Haven't been scanned yet |
+| 4 | **Stale** (`last_discovered_at` > 7 days) | Due for a refresh |
+| 5 | **Everything else** | Lower priority, process last |
+
+### Step 2: Categorize
 
 For each tracked company, call `get_company(company_id)` and `get_company_jobs(company_id)`:
 
@@ -31,12 +45,12 @@ For each tracked company, call `get_company(company_id)` and `get_company_jobs(c
 
 Print:
 ```
-Checked N tracked companies: X need career page search, Y need discovery, Z are fresh.
+Checked N tracked companies (sorted by priority): X need career page search, Y need discovery, Z are fresh.
 ```
 
-## Phase 2: Find Career Pages
+## Phase 2: Auto-Find Career Pages
 
-For companies with no `career_page_url` OR `last_discovered_at` > 30 days:
+For companies with no `career_page_url` OR `last_discovered_at` > 30 days — find and save career pages **autonomously** (no user confirmation needed):
 
 ### Step 1: Search for Career Sources
 
@@ -48,9 +62,9 @@ Collect ALL valid URLs from search results. **Blacklist** (never use): LinkedIn,
 
 If no good URLs found, WebFetch the company's website to find their careers link.
 
-### Step 2: Rank URLs by Reliability
+### Step 2: Auto-Select Best URL
 
-**STOP and think.** Rank all found URLs by type:
+Rank found URLs and **automatically pick the best one** — no need to ask the user:
 
 | Priority | URL Type | Examples | Why |
 |----------|----------|----------|-----|
@@ -58,24 +72,15 @@ If no good URLs found, WebFetch the company's website to find their careers link
 | 2 | **Company careers subdomain** | `careers.company.com`, `jobs.company.com` | Usually the real job board |
 | 3 | **Company careers path** | `company.com/careers`, `company.com/jobs` | May be landing page vs job listings |
 
+**Auto-select rules:**
+- If an ATS URL exists → use it as primary, save others as `alternative_sources`
+- If no ATS URL → use the careers subdomain/path as primary
+- If only blacklisted URLs found → WebFetch the company homepage to find their careers link
+- **Only ask the user if NO valid URL can be found at all** — otherwise just save and move on
+
 **Common mistake:** Picking a company landing page (e.g., `careers.company.com/job/search`) instead of the actual ATS (e.g., `company.avature.net/careers`). The landing page often just links to the ATS.
 
-### Step 3: Confirm with User
-
-Before saving, **ask the user to confirm**:
-
-```
-Found these career sources for {company_name}:
-1. jobs.ashbyhq.com/company (ATS - recommended)
-2. careers.company.com (company site)
-3. company.com/careers (may be landing page)
-
-Using #1 as primary, #2-3 as fallbacks. OK?
-```
-
-Wait for user confirmation. If user says to use a different URL, use that one.
-
-### Step 4: Save ALL URLs
+### Step 3: Save ALL URLs
 
 **ALWAYS save multiple URLs** when available — the scraper will try alternatives if primary fails:
 
@@ -83,10 +88,12 @@ Wait for user confirmation. If user says to use a different URL, use that one.
 update_company(
     company_id="...",
     action="update",
-    career_page_url="https://jobs.ashbyhq.com/company",  # ATS as primary
+    career_page_url="https://jobs.ashbyhq.com/company",  # Best URL as primary
     alternative_sources=["https://careers.company.com", "https://company.com/careers"]
 )
 ```
+
+Print: `Career pages — {company_name}: {primary_url} (+ N fallbacks)`
 
 Move company to **needs_discovery** list.
 
@@ -112,24 +119,37 @@ Continue until all companies are processed.
 
 **If no jobs appear after 60 seconds**: The scraper is still working. **DO NOT retrigger discovery.** Move on to the next batch and check back at the end. Retriggering will hit the 24-hour cooldown and waste the scrape that's already in progress.
 
-## Phase 4: Match & Track
+## Phase 4: Deduplicate, Match & Track
 
 Process ALL tracked companies (both freshly discovered and already-fresh) to find matching jobs.
 
 For each company, review jobs from `get_company_jobs`:
 
-1. **Compare each job** against the user's profile:
+### Step 1: Deduplicate
+
+Before matching, identify and skip duplicate listings within each company:
+- **Same title + same location** = duplicate (keep the most recent one)
+- **Same URL** = duplicate
+- **Near-identical titles** differing only in ID/number suffix (e.g., "Software Engineer - 12345" vs "Software Engineer - 67890" at the same company) = likely duplicates, keep one
+
+### Step 2: Match Against Profile
+
+For each unique job, compare against the user's profile:
    - Does the job title match any target roles?
    - Does the seniority level align?
    - Does the remote policy match remote preference?
    - Is the location compatible with location preferences?
 
-2. **If the job matches**: Call `update_job(job_id, action="track")` to track it
+### Step 3: Track Matches
+
+1. **If the job matches**: Call `update_job(job_id, action="track")` to track it
    - Print: `[N/total] Job Title @ Company — Tracked (match: role + remote)`
 
-3. **If the job doesn't match**: Skip silently
+2. **If the job doesn't match**: Skip silently
 
-4. **If the job is already tracked**: Skip it
+3. **If the job is already tracked**: Skip it
+
+4. **If skipped as duplicate**: Print: `Skipped N duplicate listings` (once per company, not per job)
 
 ## Summary
 
@@ -145,8 +165,10 @@ Print a summary table:
 
 ## Execution Guidelines
 
-- **Confirm career pages**: When finding NEW career pages (Phase 2), ask user to confirm the URLs before saving. This prevents wasting discovery attempts on wrong URLs.
-- **Autonomous for matching**: Once career pages are set, process ALL companies and jobs without stopping. Never ask for per-item approval during matching.
+- **Fully autonomous**: The entire flow runs without user input. Career pages are auto-selected (only ask if NO valid URL can be found). Companies are auto-prioritized. Jobs are auto-deduped and matched.
+- **Priority order**: Always process high-interest and signal-active companies first. Don't waste time on low-priority companies if there are high-priority ones waiting.
+- **Auto-select career pages**: Pick the best URL automatically (ATS > subdomain > path). The scraper self-heals — if the primary URL fails, it tries `alternative_sources`. Only ask the user as a last resort.
+- **Deduplicate before matching**: Skip duplicate listings (same title+location, same URL, near-identical titles) to avoid cluttering the user's tracked jobs.
 - **Batch strictly**: Never call `discover_jobs` for more than 4 companies before waiting. Hard concurrency limit.
 - **Wait for results**: After each batch, wait 60 seconds. If no jobs yet, they're still processing — move on and check back at the end.
 - **Never retrigger**: If `get_company_jobs` returns 0 jobs after triggering discovery, the scraper is still working. Do NOT call `discover_jobs` again — just move on. You can check results later.
