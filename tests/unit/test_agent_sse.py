@@ -1,0 +1,211 @@
+"""Tests for AgentSSEChannel."""
+
+import asyncio
+
+import pytest
+
+from melting.infra.agent_sse import AgentSSEChannel, AgentSSEState
+
+pytestmark = pytest.mark.unit
+
+
+class TestAgentSSEState:
+    """Test the state object."""
+
+    def test_cache_event(self):
+        state = AgentSSEState()
+        state.cache_event("run-1", "text_delta", {"run_id": "run-1", "content": "hi"})
+        assert len(state.cached_events["run-1"]) == 1
+
+    def test_cache_eviction(self):
+        state = AgentSSEState()
+        for i in range(10):
+            state.cache_event("run-1", "text_delta", {"run_id": "run-1", "content": str(i)})
+        # Should only keep last MAX_CACHED_EVENTS_PER_RUN
+        assert len(state.cached_events["run-1"]) == 5
+
+    def test_cache_eviction_keeps_most_recent(self):
+        state = AgentSSEState()
+        for i in range(10):
+            state.cache_event("run-1", "text_delta", {"run_id": "run-1", "content": str(i)})
+        # Last 5 items are indices 5-9
+        contents = [e[1]["content"] for e in state.cached_events["run-1"]]
+        assert contents == ["5", "6", "7", "8", "9"]
+
+    def test_get_cached_by_run(self):
+        state = AgentSSEState()
+        state.cache_event("run-1", "text_delta", {"run_id": "run-1", "content": "a"})
+        state.cache_event("run-2", "text_delta", {"run_id": "run-2", "content": "b"})
+
+        events = state.get_cached_events("run-1")
+
+        assert len(events) == 1
+        assert events[0][1]["content"] == "a"
+
+    def test_get_cached_by_run_returns_empty_for_unknown_run(self):
+        state = AgentSSEState()
+
+        events = state.get_cached_events("nonexistent-run")
+
+        assert events == []
+
+    def test_get_all_cached(self):
+        state = AgentSSEState()
+        state.cache_event("run-1", "text_delta", {"run_id": "run-1", "content": "a"})
+        state.cache_event("run-2", "text_delta", {"run_id": "run-2", "content": "b"})
+
+        events = state.get_cached_events()
+
+        assert len(events) == 2
+
+    def test_get_all_cached_empty(self):
+        state = AgentSSEState()
+
+        events = state.get_cached_events()
+
+        assert events == []
+
+    def test_clear_run_cache(self):
+        state = AgentSSEState()
+        state.cache_event("run-1", "text_delta", {"run_id": "run-1", "content": "a"})
+        state.cache_event("run-2", "text_delta", {"run_id": "run-2", "content": "b"})
+
+        state.clear_run_cache("run-1")
+
+        assert "run-1" not in state.cached_events
+        assert "run-2" in state.cached_events
+
+    def test_clear_run_cache_nonexistent_is_noop(self):
+        state = AgentSSEState()
+
+        # Should not raise
+        state.clear_run_cache("nonexistent-run")
+
+
+class TestAgentSSEChannel:
+    """Test the channel."""
+
+    @pytest.mark.asyncio
+    async def test_publish_and_consume(self):
+        channel = AgentSSEChannel()
+
+        await channel.publish("user-1", "text_delta", {"run_id": "run-1", "content": "hello"})
+
+        state = await channel._get_state("user-1")
+        event_type, data = await state.queue.get()
+        assert event_type == "text_delta"
+        assert data["content"] == "hello"
+        assert data["run_id"] == "run-1"
+
+    @pytest.mark.asyncio
+    async def test_multiple_event_types(self):
+        channel = AgentSSEChannel()
+        await channel.publish("user-1", "text_delta", {"run_id": "run-1", "content": "hi"})
+        await channel.publish("user-1", "tool_call_start", {"run_id": "run-1", "name": "search"})
+        await channel.publish("user-1", "done", {"run_id": "run-1", "status": "completed"})
+
+        state = await channel._get_state("user-1")
+
+        e1 = await state.queue.get()
+        assert e1[0] == "text_delta"
+
+        e2 = await state.queue.get()
+        assert e2[0] == "tool_call_start"
+
+        e3 = await state.queue.get()
+        assert e3[0] == "done"
+
+    @pytest.mark.asyncio
+    async def test_multiple_runs_multiplexed(self):
+        channel = AgentSSEChannel()
+        await channel.publish("user-1", "text_delta", {"run_id": "run-1", "content": "a"})
+        await channel.publish("user-1", "text_delta", {"run_id": "run-2", "content": "b"})
+
+        state = await channel._get_state("user-1")
+
+        e1 = await state.queue.get()
+        assert e1[1]["run_id"] == "run-1"
+
+        e2 = await state.queue.get()
+        assert e2[1]["run_id"] == "run-2"
+
+    @pytest.mark.asyncio
+    async def test_done_does_not_close_stream(self):
+        """Done event for one run should not affect other runs."""
+        channel = AgentSSEChannel()
+
+        # Publish done for run-1, then another event for run-2
+        await channel.publish("user-1", "done", {"run_id": "run-1", "status": "completed"})
+        await channel.publish("user-1", "text_delta", {"run_id": "run-2", "content": "still going"})
+
+        state = await channel._get_state("user-1")
+
+        # Both events should be on the queue
+        e1 = await state.queue.get()
+        assert e1[0] == "done"
+        assert e1[1]["run_id"] == "run-1"
+
+        e2 = await state.queue.get()
+        assert e2[0] == "text_delta"
+        assert e2[1]["run_id"] == "run-2"
+
+    @pytest.mark.asyncio
+    async def test_caches_events_for_reconnection(self):
+        channel = AgentSSEChannel()
+
+        await channel.publish("user-1", "text_delta", {"run_id": "run-1", "content": "hi"})
+
+        state = await channel._get_state("user-1")
+        cached = state.get_cached_events("run-1")
+        assert len(cached) == 1
+        assert cached[0][0] == "text_delta"
+
+    @pytest.mark.asyncio
+    async def test_done_clears_run_cache(self):
+        """When a done/error event comes in, the run's cache should be cleared."""
+        channel = AgentSSEChannel()
+        await channel.publish("user-1", "text_delta", {"run_id": "run-1", "content": "hi"})
+
+        state = await channel._get_state("user-1")
+        assert "run-1" in state.cached_events
+
+        # Cache clearing is invoked via state method (happens in event_generator on dequeue)
+        state.clear_run_cache("run-1")
+
+        assert "run-1" not in state.cached_events
+
+    @pytest.mark.asyncio
+    async def test_stale_cleanup(self):
+        channel = AgentSSEChannel()
+        state = await channel._get_state("user-1")
+        # Artificially age the state
+        state.last_activity = 0  # epoch
+
+        # Getting another user's state should trigger cleanup
+        _ = await channel._get_state("user-2")
+
+        # user-1 should have been cleaned up (empty queue + stale)
+        assert "user-1" not in channel._states
+
+    @pytest.mark.asyncio
+    async def test_separate_users(self):
+        channel = AgentSSEChannel()
+        await channel.publish("user-1", "text_delta", {"run_id": "run-1", "content": "a"})
+        await channel.publish("user-2", "text_delta", {"run_id": "run-2", "content": "b"})
+
+        state1 = await channel._get_state("user-1")
+        state2 = await channel._get_state("user-2")
+
+        e1 = await state1.queue.get()
+        assert e1[1]["run_id"] == "run-1"
+
+        e2 = await state2.queue.get()
+        assert e2[1]["run_id"] == "run-2"
+
+    @pytest.mark.asyncio
+    async def test_publish_raises_on_missing_run_id(self):
+        """Fail fast: run_id is required in the data payload."""
+        channel = AgentSSEChannel()
+
+        with pytest.raises(KeyError):
+            await channel.publish("user-1", "text_delta", {"content": "no run_id"})

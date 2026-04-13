@@ -2,7 +2,9 @@
 
 from melting.api.routes import (
     admin,
+    agents,
     auth,
+    chat,
     companies,
     frontend,
     gmail,
@@ -16,7 +18,9 @@ from melting.api.routes import (
 
 __all__ = [
     "admin",
+    "agents",
     "auth",
+    "chat",
     "companies",
     "frontend",
     "gmail",
