@@ -223,16 +223,19 @@ class TestProcessEventStream:
         assert tool_starts[0][1]["builtin"] is True
         assert tool_starts[0][1]["run_id"] == "run-1"
 
-    def test_agent_tool_result_publishes_tool_result(self):
+    def test_agent_tool_result_publishes_tool_result_with_name(self):
+        # Need a preceding tool_use event so the name can be looked up
+        tool_event = _make_event("agent.tool_use", id="tool-1", name="web_search", input={"query": "q"})
         result_event = _make_event("agent.tool_result", id="r-1", content="result data", tool_use_id="tool-1")
         idle_event = _make_idle_event()
 
-        sse_calls, _, _ = self._run_stream([result_event, idle_event])
+        sse_calls, _, _ = self._run_stream([tool_event, result_event, idle_event])
 
         tool_results = [(t, d) for t, d in sse_calls if t == "tool_result"]
         assert len(tool_results) == 1
         assert tool_results[0][1]["id"] == "tool-1"
         assert tool_results[0][1]["run_id"] == "run-1"
+        assert tool_results[0][1]["name"] == "web_search"
 
     def test_agent_custom_tool_use_dispatches_and_publishes_sse(self):
         custom_event = _make_event(
@@ -254,6 +257,8 @@ class TestProcessEventStream:
 
         assert len(tool_results) == 1
         assert tool_results[0][1]["run_id"] == "run-1"
+        assert tool_results[0][1]["name"] == "search_companies"
+        assert tool_results[0][1]["result"] == '{"companies": []}'
 
     def test_agent_custom_tool_use_sends_result_back_to_ma(self):
         import threading
@@ -449,7 +454,7 @@ class TestProcessEventStream:
         tool_results = [(t, d) for t, d in sse_calls if t == "tool_result"]
         assert len(tool_results[0][1]["summary"]) == 200
 
-    def test_custom_tool_result_summary_truncated_at_200_chars(self):
+    def test_custom_tool_result_includes_full_result_in_sse(self):
         long_result = "y" * 300
         custom_event = _make_event(
             "agent.custom_tool_use",
@@ -466,7 +471,9 @@ class TestProcessEventStream:
 
         tool_results = [(t, d) for t, d in sse_calls if t == "tool_result"]
         assert len(tool_results) == 1
-        assert len(tool_results[0][1]["summary"]) == 200
+        # SSE gets full result for frontend card rendering
+        assert len(tool_results[0][1]["result"]) == 300
+        assert tool_results[0][1]["name"] == "search_companies"
 
 
 class TestSendInterrupt:

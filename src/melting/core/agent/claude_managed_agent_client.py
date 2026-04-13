@@ -181,13 +181,20 @@ def _process_event_stream(
                     case "agent.tool_result":
                         result_content = str(event.content)
                         summary = result_content[:200] if len(result_content) > 200 else result_content
+                        # Look up tool name from collected_tool_calls
+                        tool_name_for_result = next(
+                            (tc["name"] for tc in collected_tool_calls if tc["id"] == event.tool_use_id),
+                            None,
+                        )
                         collected_tool_results.append({
                             "id": event.tool_use_id,
+                            "name": tool_name_for_result,
                             "summary": summary,
                         })
                         publish_sse("tool_result", {
                             "run_id": run_id,
                             "id": event.tool_use_id,
+                            "name": tool_name_for_result,
                             "summary": summary,
                         })
 
@@ -226,12 +233,15 @@ def _process_event_stream(
                         summary = result[:200] if len(result) > 200 else result
                         collected_tool_results.append({
                             "id": event.id,
+                            "name": tool_name,
                             "summary": summary,
+                            "result": result,
                         })
                         publish_sse("tool_result", {
                             "run_id": run_id,
                             "id": event.id,
-                            "summary": summary,
+                            "name": tool_name,
+                            "result": result,
                         })
 
                     case "span.model_request_end":

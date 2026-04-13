@@ -46,8 +46,8 @@ async def create_session(
 @handle_exceptions
 async def list_sessions(
     status: Optional[str] = Query(None),
-    limit: int = Query(20),
-    offset: int = Query(0),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """List chat sessions for the current user."""
@@ -127,8 +127,8 @@ async def send_message(
 @handle_exceptions
 async def get_messages(
     session_id: str,
-    limit: int = Query(50),
-    offset: int = Query(0),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Get message history for a chat session."""

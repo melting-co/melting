@@ -18,7 +18,7 @@ router = APIRouter()
 @handle_exceptions
 async def list_runs(
     status: Optional[str] = Query(None),
-    limit: int = Query(20),
+    limit: int = Query(20, ge=1, le=100),
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """List agent runs for the current user."""
