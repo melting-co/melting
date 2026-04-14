@@ -19,6 +19,7 @@ const baseNavItems = [
   { label: 'Tasks', path: '/checklist' },
   { label: 'Applications', path: '/applications' },
   { label: 'Discover Companies', path: '/signals' },
+  { label: 'AI Studio', path: '/studio' },
 ];
 
 export function Header() {

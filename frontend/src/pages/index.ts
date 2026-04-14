@@ -20,3 +20,4 @@ export * from './ChangelogPage';
 export * from './AboutPage';
 export * from './PrivacyPolicyPage';
 export * from './TermsOfServicePage';
+export * from './StudioPage';
