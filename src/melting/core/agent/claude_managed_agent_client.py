@@ -1,14 +1,4 @@
-"""Claude Managed Agent Client — wraps Anthropic's Managed Agents SDK.
-
-This is the Anthropic side of the agent system. It knows about:
-- Creating Managed Agents sessions
-- Processing event streams
-- Dispatching custom tool calls
-- Publishing events to SSE
-
-It does NOT know about our database, DAOs, or AgentManager.
-Communication back to AgentManager happens via callbacks.
-"""
+"""Claude Managed Agent Client — Anthropic SDK wrapper and event stream processing."""
 
 from typing import Any, Callable, Dict, Optional
 
@@ -21,7 +11,6 @@ _agent_definitions: Dict[str, str] = {}
 _environment_id: Optional[str] = None
 _cancelled_runs: set[str] = set()
 
-# Per-million-token pricing in USD
 _MODEL_PRICING: Dict[str, tuple[float, float]] = {
     "claude-sonnet-4-6": (3.0, 15.0),
     "claude-haiku-4-5": (0.80, 4.0),
@@ -29,11 +18,6 @@ _MODEL_PRICING: Dict[str, tuple[float, float]] = {
 
 
 async def ensure_startup(client: Any) -> None:
-    """
-    Initialize agent definitions and environment on server startup.
-
-    Called once during FastAPI lifespan. Must run AFTER MCP tools are registered.
-    """
     global _agent_definitions, _environment_id
 
     _agent_definitions = await ensure_agent_definitions(client)
@@ -51,17 +35,6 @@ async def ensure_startup(client: Any) -> None:
 
 
 async def create_session(client: Any, agent_type: str, model: str) -> str:
-    """
-    Create a new Managed Agents session.
-
-    Args:
-        client: AsyncAnthropic client
-        agent_type: "chat" or "workflow"
-        model: Model ID (e.g., "claude-sonnet-4-6")
-
-    Returns:
-        ma_session_id: The Managed Agents session ID
-    """
     key = f"{agent_type}:{model}"
     if key not in _agent_definitions:
         raise ValueError(f"No agent definition for key: {key}")
@@ -88,15 +61,6 @@ async def run_turn(
     on_turn_complete: Callable,
     on_error: Callable,
 ) -> None:
-    """
-    Send a message and process the full event stream for one turn.
-
-    This runs in a background task. It:
-    1. Opens the event stream
-    2. Sends the user message
-    3. Processes all events (text, tool calls, usage)
-    4. Calls on_turn_complete or on_error when done
-    """
     total_input_tokens = 0
     total_output_tokens = 0
     total_cost_cents = 0.0
@@ -173,7 +137,6 @@ async def run_turn(
                         tool_name = event.name
                         tool_input = event.input
 
-                        # Short-circuit if run was cancelled — skip real work
                         if run_id in _cancelled_runs:
                             app_logger.info(f"[Agent] Skipped custom tool ({run_id[:8]}): {tool_name} (cancelled)")
                             await client.beta.sessions.events.send(
@@ -263,8 +226,6 @@ async def run_turn(
                         )
                         full_content = "".join(collected_content)
 
-                        # Persist to DB before notifying frontend — prevents race
-                        # where a quick follow-up message sees the run still "running".
                         await on_turn_complete(
                             run_id,
                             full_content,

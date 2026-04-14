@@ -1,10 +1,4 @@
-"""Agent Manager — Melting-side agent system orchestrator.
-
-Owns: chat session CRUD, message persistence, run lifecycle,
-and concurrency control (5 per user).
-
-Delegates to ClaudeManagedAgentClient for Anthropic API interactions.
-"""
+"""Agent Manager — session CRUD, message persistence, run lifecycle."""
 
 import asyncio
 from datetime import datetime, timezone
@@ -120,7 +114,6 @@ class AgentManager:
 
         model = model_override if model_override is not None else session.model
 
-        # Validate model before creating any DB records — prevents orphaned runs
         ma_session_id = session.ma_session_id
         if ma_session_id and model != session.model:
             raise ValidationException(
@@ -216,7 +209,6 @@ class AgentManager:
             cost_cents=usage["cost_cents"],
         )
 
-        # Skip status update if run already reached a terminal state (race with user cancel)
         if run.status in _TERMINAL_STATUSES:
             app_logger.info(f"Run {run_id} already {run.status}, skipping completion update")
             return
@@ -248,7 +240,6 @@ class AgentManager:
         """Callback when a run errors. Updates run to failed, clears MA session."""
         run = await self._get_run_by_id(run_id)
 
-        # Skip if already terminal (race with user cancel)
         if run.status in _TERMINAL_STATUSES:
             app_logger.info(f"Run {run_id} already {run.status}, skipping error update")
             return
@@ -258,7 +249,6 @@ class AgentManager:
             error=error,
             completed_at=datetime.now(timezone.utc),
         )
-        # Clear MA session so next turn creates a fresh one
         if run.session_id:
             await chat_sessions_dao.update(
                 run.session_id, run.user_id, ma_session_id=None
@@ -271,16 +261,10 @@ class AgentManager:
         if not run:
             raise ResourceNotFoundException(f"Agent run {run_id} not found")
 
-        # Mark cancelled in-memory first so run_turn short-circuits custom tools immediately
         claude_managed_agent_client.mark_run_cancelled(run_id)
-
-        # Set CANCELLED in DB — the terminal status guard in _on_turn_complete
-        # will skip any completion update that arrives after this.
         run = await agent_runs_dao.update_status(run_id, AgentRunStatus.CANCELLED.value)
         app_logger.info(f"Run {run_id} cancelled")
 
-        # Best-effort interrupt — if this fails, the MA session may continue
-        # burning tokens, but our DB is already correct.
         if run.status == AgentRunStatus.CANCELLED.value and run.ma_session_id:
             try:
                 await claude_managed_agent_client.send_interrupt(_anthropic_client, run.ma_session_id)
