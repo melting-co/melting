@@ -318,8 +318,8 @@ class TestEnsureAgentDefinitions:
         finally:
             agent_config_mod.mcp = original_mcp
 
-        assert len(result) == 4
-        assert mock_client.beta.agents.create.call_count == 4
+        assert len(result) == 2
+        assert mock_client.beta.agents.create.call_count == 2
 
     @pytest.mark.asyncio
     async def test_returns_agent_id_map(self):
@@ -355,5 +355,3 @@ class TestEnsureAgentDefinitions:
         assert all(v == "agent_test_123" for v in result.values())
         assert "chat:claude-sonnet-4-6" in result
         assert "chat:claude-haiku-4-5" in result
-        assert "workflow:claude-sonnet-4-6" in result
-        assert "workflow:claude-haiku-4-5" in result

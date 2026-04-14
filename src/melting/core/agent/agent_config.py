@@ -21,8 +21,6 @@ SKILLS_DIR = Path(__file__).resolve().parents[2] / "mcp_server" / "skills"
 AGENT_DEFINITIONS = {
     ("chat", "claude-sonnet-4-6"): "Melting Assistant (Sonnet)",
     ("chat", "claude-haiku-4-5"): "Melting Assistant (Haiku)",
-    ("workflow", "claude-sonnet-4-6"): "Melting Workflow (Sonnet)",
-    ("workflow", "claude-haiku-4-5"): "Melting Workflow (Haiku)",
 }
 
 
