@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
-from melting.core.agent import claude_managed_agent_client
+from melting.core.agent import agent_stream, claude_managed_agent_client
 from melting.core.agent.models import AgentRun, AgentRunStatus
 from melting.core.dao.agent_runs_dao import agent_runs_dao
 from melting.core.dao.chat_messages_dao import chat_messages_dao
@@ -148,7 +148,7 @@ class AgentManager:
         )
 
         asyncio.create_task(
-            claude_managed_agent_client.run_turn(
+            agent_stream.run_turn(
                 _anthropic_client,
                 ma_session_id,
                 agent_content,
@@ -249,7 +249,7 @@ class AgentManager:
         if not run:
             raise ResourceNotFoundException(f"Agent run {run_id} not found")
 
-        claude_managed_agent_client.mark_run_cancelled(run_id)
+        agent_stream.mark_run_cancelled(run_id)
         run = await agent_runs_dao.update_status(run_id, AgentRunStatus.CANCELLED.value)
         app_logger.info(f"Run {run_id} cancelled")
 

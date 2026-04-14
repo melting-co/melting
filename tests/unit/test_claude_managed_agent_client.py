@@ -152,7 +152,7 @@ class TestRunTurn:
 
     async def _run_stream(self, events, tool_result="ok", model="claude-sonnet-4-6"):
         """Helper: run run_turn with given events, return captured SSE publishes."""
-        from melting.core.agent import claude_managed_agent_client as mod
+        from melting.core.agent import agent_stream as mod
 
         stream = _make_async_stream(*events)
         client = _make_client(stream=stream)
@@ -174,7 +174,7 @@ class TestRunTurn:
             return tool_result
 
         with patch.object(mod.agent_sse_channel, "publish", side_effect=fake_publish), \
-             patch("melting.core.agent.claude_managed_agent_client.handle_custom_tool",
+             patch("melting.core.agent.agent_stream.handle_custom_tool",
                    side_effect=fake_handle_custom_tool):
             await mod.run_turn(
                 client, "session-1", "hello", "user-1", "user@test.com",
@@ -252,7 +252,7 @@ class TestRunTurn:
 
     @pytest.mark.asyncio
     async def test_agent_custom_tool_use_sends_result_back_to_ma(self):
-        from melting.core.agent import claude_managed_agent_client as mod
+        from melting.core.agent import agent_stream as mod
 
         custom_event = _make_event(
             "agent.custom_tool_use",
@@ -278,7 +278,7 @@ class TestRunTurn:
             return "tool result string"
 
         with patch.object(mod.agent_sse_channel, "publish", side_effect=fake_publish), \
-             patch("melting.core.agent.claude_managed_agent_client.handle_custom_tool",
+             patch("melting.core.agent.agent_stream.handle_custom_tool",
                    side_effect=fake_handle_custom_tool):
             await mod.run_turn(
                 client, "session-1", "hello", "user-1", "user@test.com",

@@ -78,6 +78,7 @@ def mock_deps():
         patch("melting.core.agent.agent_manager.chat_messages_dao") as mock_messages,
         patch("melting.core.agent.agent_manager.agent_runs_dao") as mock_runs,
         patch("melting.core.agent.agent_manager.claude_managed_agent_client") as mock_client,
+        patch("melting.core.agent.agent_manager.agent_stream") as mock_stream,
     ):
         mock_sessions.create = AsyncMock()
         mock_sessions.get_by_id = AsyncMock(return_value=None)
@@ -97,14 +98,17 @@ def mock_deps():
         mock_runs.mark_interrupted_on_startup = AsyncMock(return_value=0)
 
         mock_client.create_session = AsyncMock(return_value="ma-session-123")
-        mock_client.run_turn = AsyncMock()
         mock_client.send_interrupt = AsyncMock()
+
+        mock_stream.run_turn = AsyncMock()
+        mock_stream.mark_run_cancelled = MagicMock()
 
         yield {
             "sessions": mock_sessions,
             "messages": mock_messages,
             "runs": mock_runs,
             "client": mock_client,
+            "stream": mock_stream,
         }
 
 
@@ -327,7 +331,7 @@ async def test_send_message_valid_page_context_prefixes_content(manager, mock_de
             page_context={"page": "company_detail", "company_name": "Stripe"},
         )
 
-    run_turn_call = mock_deps["client"].run_turn.call_args
+    run_turn_call = mock_deps["stream"].run_turn.call_args
     content_arg = run_turn_call.args[2]
     assert "[Viewing: company_detail — Stripe]" in content_arg
     assert "What's the latest?" in content_arg
