@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
-from melting.core.exceptions import SystemOperationException
+from melting.core.exceptions import ResourceNotFoundException, SystemOperationException
 from melting.infra.logging import app_logger
 
 
@@ -85,22 +85,35 @@ class ScraperClient:
                     )
 
                 elif response.status_code == 404:
-                    # Specific endpoint returned not found (e.g., no careers page)
                     try:
-                        data = response.json()
-                        raise SystemOperationException(data["message"])
-                    except SystemOperationException:
-                        raise
-                    except Exception:
+                        error_detail = response.json()["detail"]
+                    except (ValueError, KeyError):
                         raise SystemOperationException(
                             "Resource not found on scraper service"
                         )
+
+                    if "not found or removed" in error_detail.lower():
+                        raise ResourceNotFoundException(error_detail)
+
+                    raise SystemOperationException(error_detail)
 
                 else:
                     error_body = response.text
                     app_logger.error(
                         f"Scraper service error {response.status_code}: {error_body}"
                     )
+
+                    # Parse error detail from scraper JSON response
+                    try:
+                        error_detail = response.json()["detail"]
+                    except (ValueError, KeyError):
+                        raise SystemOperationException(
+                            f"Scraper service returned error status {response.status_code}"
+                        )
+
+                    if "not found or removed" in error_detail.lower():
+                        raise ResourceNotFoundException(error_detail)
+
                     raise SystemOperationException(
                         f"Scraper service returned error status {response.status_code}"
                     )
@@ -119,7 +132,7 @@ class ScraperClient:
             except httpx.HTTPError as e:
                 raise SystemOperationException("Scraper service request failed", e)
 
-            except SystemOperationException:
+            except (SystemOperationException, ResourceNotFoundException):
                 raise
 
             except Exception as e:

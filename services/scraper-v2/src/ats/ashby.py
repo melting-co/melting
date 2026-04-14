@@ -247,7 +247,9 @@ class AshbyClient:
                     break
 
         data = json.loads(html[json_start:json_end])
-        posting = data['posting']
+        posting = data.get('posting')
+        if not posting:
+            raise ScraperException(f"Job listing not found or removed: {job_url}")
 
         content = self._format_job_content(posting)
 

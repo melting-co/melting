@@ -198,6 +198,39 @@ class TestJobOperations:
         assert jobs[0].application_url == "https://jobs.test.com/1"
 
     @pytest.mark.asyncio
+    async def test_process_removed_listings_deactivates_tracked(self, test_company):
+        """Tracked jobs are deactivated (not deleted) when removed from career page."""
+        from melting.core.dao.users_dao import users_dao
+        from melting.core.auth.auth_utils import generate_password_hash
+        from melting.core.dao.job_tracking_dao import job_tracking_dao
+
+        job = await companies_dao.create_job({
+            "company_id": test_company.id,
+            "title": "Tracked Engineer",
+            "application_url": "https://jobs.test.com/tracked",
+        })
+        user = await users_dao.create(
+            email="track_test@example.com",
+            password_hash=generate_password_hash("TestPass123!"),
+        )
+        await job_tracking_dao.track_job(user_id=user.id, job_id=job.id)
+
+        result = await companies_dao.process_removed_listings(test_company.id, [])
+
+        assert result["marked_removed"] == 1
+        assert result["deleted"] == 0
+
+        fetched = await companies_dao.get_job(job.id)
+        assert fetched.is_active is False
+        assert fetched.listing_removed_at is not None
+
+        active_jobs = await companies_dao.get_jobs(test_company.id)
+        assert all(j.id != job.id for j in active_jobs)
+
+        all_jobs = await companies_dao.get_jobs(test_company.id, active_only=False)
+        assert any(j.id == job.id for j in all_jobs)
+
+    @pytest.mark.asyncio
     async def test_search_jobs_by_title(self, test_company):
         """Test searching jobs by title keywords."""
         await companies_dao.create_job({

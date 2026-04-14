@@ -152,7 +152,12 @@ class GreenhouseClient:
 
         data = json.loads(match.group(1))
 
-        job_post = data['state']['loaderData']['routes/$url_token_.jobs_.$job_post_id']['jobPost']
+        loader_data = data.get('state', {}).get('loaderData', {})
+        route_data = loader_data.get('routes/$url_token_.jobs_.$job_post_id')
+        if not route_data or 'jobPost' not in route_data:
+            raise ScraperException(f"Job listing not found or removed: {job_url}")
+
+        job_post = route_data['jobPost']
 
         full_content = ""
         if job_post.get("introduction"):

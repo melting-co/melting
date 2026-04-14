@@ -45,7 +45,7 @@ async def cancel_run(
 
 
 @router.get("/stream")
-async def agent_stream(
+async def agent_stream(  # noqa: handle_exceptions — SSE stream returns StreamingResponse, not JSON
     request: Request,
     current_user: RequestContext = Depends(get_current_user),
 ) -> StreamingResponse:

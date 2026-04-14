@@ -81,6 +81,20 @@ class TestAgentSSEState:
         # Should not raise
         state.clear_run_cache("nonexistent-run")
 
+    def test_add_and_remove_subscriber(self):
+        state = AgentSSEState()
+
+        conn_id, queue = state.add_subscriber()
+        assert conn_id in state.subscribers
+        assert isinstance(queue, asyncio.Queue)
+
+        state.remove_subscriber(conn_id)
+        assert conn_id not in state.subscribers
+
+    def test_remove_nonexistent_subscriber_is_noop(self):
+        state = AgentSSEState()
+        state.remove_subscriber("nonexistent")
+
 
 class TestAgentSSEChannel:
     """Test the channel."""
@@ -88,11 +102,12 @@ class TestAgentSSEChannel:
     @pytest.mark.asyncio
     async def test_publish_and_consume(self):
         channel = AgentSSEChannel()
+        state = await channel._get_state("user-1")
+        _, queue = state.add_subscriber()
 
         await channel.publish("user-1", "text_delta", {"run_id": "run-1", "content": "hello"})
 
-        state = await channel._get_state("user-1")
-        event_type, data = await state.queue.get()
+        event_type, data = await queue.get()
         assert event_type == "text_delta"
         assert data["content"] == "hello"
         assert data["run_id"] == "run-1"
@@ -100,52 +115,52 @@ class TestAgentSSEChannel:
     @pytest.mark.asyncio
     async def test_multiple_event_types(self):
         channel = AgentSSEChannel()
+        state = await channel._get_state("user-1")
+        _, queue = state.add_subscriber()
+
         await channel.publish("user-1", "text_delta", {"run_id": "run-1", "content": "hi"})
         await channel.publish("user-1", "tool_call_start", {"run_id": "run-1", "name": "search"})
         await channel.publish("user-1", "done", {"run_id": "run-1", "status": "completed"})
 
-        state = await channel._get_state("user-1")
-
-        e1 = await state.queue.get()
+        e1 = await queue.get()
         assert e1[0] == "text_delta"
 
-        e2 = await state.queue.get()
+        e2 = await queue.get()
         assert e2[0] == "tool_call_start"
 
-        e3 = await state.queue.get()
+        e3 = await queue.get()
         assert e3[0] == "done"
 
     @pytest.mark.asyncio
     async def test_multiple_runs_multiplexed(self):
         channel = AgentSSEChannel()
+        state = await channel._get_state("user-1")
+        _, queue = state.add_subscriber()
+
         await channel.publish("user-1", "text_delta", {"run_id": "run-1", "content": "a"})
         await channel.publish("user-1", "text_delta", {"run_id": "run-2", "content": "b"})
 
-        state = await channel._get_state("user-1")
-
-        e1 = await state.queue.get()
+        e1 = await queue.get()
         assert e1[1]["run_id"] == "run-1"
 
-        e2 = await state.queue.get()
+        e2 = await queue.get()
         assert e2[1]["run_id"] == "run-2"
 
     @pytest.mark.asyncio
     async def test_done_does_not_close_stream(self):
         """Done event for one run should not affect other runs."""
         channel = AgentSSEChannel()
+        state = await channel._get_state("user-1")
+        _, queue = state.add_subscriber()
 
-        # Publish done for run-1, then another event for run-2
         await channel.publish("user-1", "done", {"run_id": "run-1", "status": "completed"})
         await channel.publish("user-1", "text_delta", {"run_id": "run-2", "content": "still going"})
 
-        state = await channel._get_state("user-1")
-
-        # Both events should be on the queue
-        e1 = await state.queue.get()
+        e1 = await queue.get()
         assert e1[0] == "done"
         assert e1[1]["run_id"] == "run-1"
 
-        e2 = await state.queue.get()
+        e2 = await queue.get()
         assert e2[0] == "text_delta"
         assert e2[1]["run_id"] == "run-2"
 
@@ -169,7 +184,6 @@ class TestAgentSSEChannel:
         state = await channel._get_state("user-1")
         assert "run-1" in state.cached_events
 
-        # Cache clearing is invoked via state method (happens in event_generator on dequeue)
         state.clear_run_cache("run-1")
 
         assert "run-1" not in state.cached_events
@@ -184,23 +198,40 @@ class TestAgentSSEChannel:
         # Getting another user's state should trigger cleanup
         _ = await channel._get_state("user-2")
 
-        # user-1 should have been cleaned up (empty queue + stale)
+        # user-1 should have been cleaned up (no subscribers + stale)
         assert "user-1" not in channel._states
 
     @pytest.mark.asyncio
     async def test_separate_users(self):
         channel = AgentSSEChannel()
+        state1 = await channel._get_state("user-1")
+        _, q1 = state1.add_subscriber()
+        state2 = await channel._get_state("user-2")
+        _, q2 = state2.add_subscriber()
+
         await channel.publish("user-1", "text_delta", {"run_id": "run-1", "content": "a"})
         await channel.publish("user-2", "text_delta", {"run_id": "run-2", "content": "b"})
 
-        state1 = await channel._get_state("user-1")
-        state2 = await channel._get_state("user-2")
-
-        e1 = await state1.queue.get()
+        e1 = await q1.get()
         assert e1[1]["run_id"] == "run-1"
 
-        e2 = await state2.queue.get()
+        e2 = await q2.get()
         assert e2[1]["run_id"] == "run-2"
+
+    @pytest.mark.asyncio
+    async def test_broadcast_to_multiple_subscribers(self):
+        """Multiple subscribers on same user each get every event."""
+        channel = AgentSSEChannel()
+        state = await channel._get_state("user-1")
+        _, q1 = state.add_subscriber()
+        _, q2 = state.add_subscriber()
+
+        await channel.publish("user-1", "text_delta", {"run_id": "run-1", "content": "hi"})
+
+        e1 = await q1.get()
+        e2 = await q2.get()
+        assert e1 == e2
+        assert e1[1]["content"] == "hi"
 
     @pytest.mark.asyncio
     async def test_publish_raises_on_missing_run_id(self):

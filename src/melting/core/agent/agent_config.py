@@ -1,7 +1,10 @@
 """Agent configuration — tool schema extraction and agent definition management."""
 
 import copy
+from pathlib import Path
 from typing import Any
+
+from anthropic.lib import files_from_dir
 
 from melting.infra.logging import app_logger
 from melting.mcp_server.app import mcp
@@ -12,6 +15,8 @@ EXCLUDED_TOOLS = {
     "get_pending_signals",
     "create_signal",
 }
+
+SKILLS_DIR = Path(__file__).resolve().parents[2] / "mcp_server" / "skills"
 
 AGENT_DEFINITIONS = {
     ("chat", "claude-sonnet-4-6"): "Melting Assistant (Sonnet)",
@@ -110,8 +115,53 @@ def get_builtin_tools_config() -> dict[str, Any]:
         "configs": [
             {"name": "web_search", "enabled": True},
             {"name": "web_fetch", "enabled": True},
+            {"name": "read", "enabled": True},
         ],
     }
+
+
+def _sync_skills(client: Any) -> list[dict]:
+    """Sync local skill directories to Anthropic. Reuses existing skills, creates new versions."""
+    # Build lookup of existing skills by display_title
+    existing = {}
+    for page in client.beta.skills.list(source="custom", betas=["skills-2025-10-02"]):
+        existing[page.display_title] = page.id
+
+    skills = []
+    for skill_dir in sorted(SKILLS_DIR.iterdir()):
+        if not skill_dir.is_dir() or not (skill_dir / "SKILL.md").exists():
+            continue
+
+        name = skill_dir.name
+        files = files_from_dir(skill_dir)
+        try:
+            if name in existing:
+                skill_id = existing[name]
+                client.beta.skills.versions.create(
+                    skill_id=skill_id,
+                    files=files,
+                    betas=["skills-2025-10-02"],
+                )
+                app_logger.info(f"Updated skill: {name} → {skill_id}")
+            else:
+                skill = client.beta.skills.create(
+                    display_title=name,
+                    files=files,
+                    betas=["skills-2025-10-02"],
+                )
+                skill_id = skill.id
+                app_logger.info(f"Created skill: {name} → {skill_id}")
+
+            skills.append({
+                "type": "custom",
+                "skill_id": skill_id,
+                "version": "latest",
+            })
+        except Exception as e:
+            app_logger.warning(f"Failed to sync skill {name}: {e}")
+
+    app_logger.info(f"Synced {len(skills)} skills")
+    return skills
 
 
 async def ensure_agent_definitions(client: Any) -> dict[str, str]:
@@ -126,6 +176,7 @@ async def ensure_agent_definitions(client: Any) -> dict[str, str]:
     custom_tools = await get_custom_tools()
     system_prompt = get_system_prompt()
     builtin_tools = get_builtin_tools_config()
+    skills = _sync_skills(client)
 
     all_tools = [builtin_tools] + custom_tools
 
@@ -139,10 +190,11 @@ async def ensure_agent_definitions(client: Any) -> dict[str, str]:
             model=model,
             system=system_prompt,
             tools=all_tools,
+            skills=skills,
         )
 
         definitions[key] = agent.id
         app_logger.info(f"Created agent definition: {name} → {agent.id}")
 
-    app_logger.info(f"Ensured {len(definitions)} agent definitions")
+    app_logger.info(f"Ensured {len(definitions)} agent definitions with {len(skills)} skills")
     return definitions

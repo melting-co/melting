@@ -3,10 +3,15 @@
 Extends the SSEChannel pattern but supports multiple event types
 and doesn't auto-close when individual runs complete. One connection
 per user, all active runs multiplexed on the same stream.
+
+Uses broadcast fan-out: publish() puts events into every active
+subscriber queue, so competing connections (StrictMode, reconnects)
+each see all events.
 """
 import asyncio
 import json
 import time
+import uuid
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
@@ -17,24 +22,34 @@ from melting.infra.logging import app_logger
 
 STALE_STATE_TTL_SECONDS = 300  # 5 minutes
 MAX_CACHED_EVENTS_PER_RUN = 5  # Cache last N events per run for reconnection
+KEEPALIVE_INTERVAL_SECONDS = 15
 
 
 @dataclass
 class AgentSSEState:
     """SSE state for a user's agent event stream."""
 
-    queue: asyncio.Queue = field(default_factory=asyncio.Queue)
+    # Broadcast: each connection gets its own queue
+    subscribers: Dict[str, asyncio.Queue] = field(default_factory=dict)
     # Cache recent events per run_id for late-connecting clients
     cached_events: Dict[str, List[Tuple[str, dict]]] = field(default_factory=dict)
     last_activity: float = field(default_factory=time.time)
     created_at: float = field(default_factory=time.time)
+
+    def add_subscriber(self) -> Tuple[str, asyncio.Queue]:
+        conn_id = uuid.uuid4().hex[:8]
+        q: asyncio.Queue = asyncio.Queue()
+        self.subscribers[conn_id] = q
+        return conn_id, q
+
+    def remove_subscriber(self, conn_id: str) -> None:
+        self.subscribers.pop(conn_id, None)
 
     def cache_event(self, run_id: str, event_type: str, data: dict) -> None:
         """Cache event for late-connecting clients."""
         if run_id not in self.cached_events:
             self.cached_events[run_id] = []
         self.cached_events[run_id].append((event_type, data))
-        # Keep only last N events per run
         if len(self.cached_events[run_id]) > MAX_CACHED_EVENTS_PER_RUN:
             self.cached_events[run_id] = self.cached_events[run_id][-MAX_CACHED_EVENTS_PER_RUN:]
         self.last_activity = time.time()
@@ -43,7 +58,6 @@ class AgentSSEState:
         """Get cached events, optionally filtered by run_id."""
         if run_id:
             return self.cached_events[run_id] if run_id in self.cached_events else []
-        # Return all cached events across all runs
         all_events = []
         for events in self.cached_events.values():
             all_events.extend(events)
@@ -58,23 +72,8 @@ class AgentSSEChannel:
     """
     Multiplexed SSE channel for agent events.
 
-    Key differences from SSEChannel:
-    - Supports multiple SSE event types (text_delta, tool_call_start, etc.)
-    - Does NOT auto-close when individual runs complete
-    - Keyed by user_id (one connection per user)
-    - All events include run_id for frontend demuxing
-
-    Usage:
-        agent_sse_channel = AgentSSEChannel()
-
-        # Publish from agent client
-        await agent_sse_channel.publish(
-            user_id, "text_delta",
-            {"run_id": "abc-123", "content": "Hello"}
-        )
-
-        # Create SSE endpoint
-        return agent_sse_channel.create_response(user_id, request)
+    Broadcast fan-out: each SSE connection gets its own queue.
+    publish() puts events into every active queue for that user.
     """
 
     def __init__(self):
@@ -84,11 +83,10 @@ class AgentSSEChannel:
     async def _get_state(self, user_id: str) -> AgentSSEState:
         """Get or create SSE state for a user."""
         async with self._lock:
-            # Cleanup stale states
             now = time.time()
             stale_keys = [
                 k for k, v in self._states.items()
-                if v.queue.empty() and (now - v.last_activity) > STALE_STATE_TTL_SECONDS
+                if not v.subscribers and (now - v.last_activity) > STALE_STATE_TTL_SECONDS
             ]
             for k in stale_keys:
                 del self._states[k]
@@ -99,43 +97,35 @@ class AgentSSEChannel:
             return self._states[user_id]
 
     async def publish(self, user_id: str, event_type: str, data: dict) -> None:
-        """
-        Publish an event to a user's SSE stream.
-
-        Args:
-            user_id: Target user
-            event_type: SSE event name (text_delta, tool_call_start, etc.)
-            data: Event payload (must include run_id)
-        """
+        """Publish an event to ALL active SSE connections for this user."""
         state = await self._get_state(user_id)
 
         run_id = data["run_id"]
 
         if event_type in ("done", "error"):
-            # Run finished — clear cache so reconnecting clients don't replay stale events
             state.clear_run_cache(run_id)
         else:
-            # Cache for late-connecting clients
             state.cache_event(run_id, event_type, data)
 
-        # Put on queue for active connections
-        await state.queue.put((event_type, data))
+        # Broadcast to every subscriber queue
+        for queue in state.subscribers.values():
+            await queue.put((event_type, data))
 
         app_logger.debug(
-            f"Published AgentSSE [{event_type}] for user {user_id}, run {run_id}"
+            f"Published AgentSSE [{event_type}] to {len(state.subscribers)} sub(s) "
+            f"for user {user_id}, run {run_id}"
         )
 
     def create_response(self, user_id: str, request: Request) -> StreamingResponse:
-        """
-        Create multiplexed SSE StreamingResponse for a user.
-
-        The stream stays open until the client disconnects.
-        Individual run 'done' events are forwarded but don't close the stream.
-        """
+        """Create multiplexed SSE StreamingResponse for a user."""
 
         async def event_generator():
             state = await self._get_state(user_id)
-            app_logger.info(f"AgentSSE connection opened for user {user_id}")
+            conn_id, queue = state.add_subscriber()
+            app_logger.info(
+                f"AgentSSE connection opened (conn={conn_id}, "
+                f"subscribers={len(state.subscribers)}) for user {user_id}"
+            )
 
             # Send cached events for any active runs (reconnection support)
             all_cached = state.get_cached_events()
@@ -149,20 +139,24 @@ class AgentSSEChannel:
 
                     try:
                         event_type, data = await asyncio.wait_for(
-                            state.queue.get(), timeout=30
+                            queue.get(), timeout=KEEPALIVE_INTERVAL_SECONDS
                         )
                         yield f"event: {event_type}\ndata: {json.dumps(data, default=str)}\n\n"
 
-                        # Clean up cache when a run finishes (done or error)
-                        # But do NOT close the stream
                         if event_type in ("done", "error"):
                             state.clear_run_cache(data["run_id"])
 
                     except asyncio.TimeoutError:
                         yield ": keepalive\n\n"
 
-            except asyncio.CancelledError:  # noqa: SSE client disconnect is expected
-                app_logger.debug(f"AgentSSE client disconnected for user {user_id}")
+            except asyncio.CancelledError:
+                app_logger.debug(f"AgentSSE client disconnected (conn={conn_id})")
+            finally:
+                state.remove_subscriber(conn_id)
+                app_logger.info(
+                    f"AgentSSE connection closed (conn={conn_id}, "
+                    f"remaining={len(state.subscribers)}) for user {user_id}"
+                )
 
         return StreamingResponse(
             event_generator(),

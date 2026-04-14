@@ -221,6 +221,25 @@ class CompanyManager:
 
         return job
 
+    async def deactivate_job(self, job_id: str, reason: str = None) -> Job:
+        """Mark a job listing as inactive/dead. Preserves the job for historical reference."""
+        if not job_id or not job_id.strip():
+            raise ValidationException("Job ID is required")
+
+        job = await companies_dao.get_job(job_id)
+        if not job:
+            raise ResourceNotFoundException("Job not found")
+
+        now = datetime.now(timezone.utc)
+        updated = await companies_dao.update_job(job_id, {
+            "is_active": False,
+            "deactivated_at": now,
+            "listing_removed_at": now,
+        })
+
+        app_logger.info(f"Job deactivated: {job_id} (reason: {reason or 'not specified'})")
+        return updated
+
     async def get_jobs(
         self,
         company_id: str,

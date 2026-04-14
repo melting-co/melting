@@ -427,6 +427,7 @@ class CompaniesDAO(BaseDAO):
                 "external_id",
                 "is_active",
                 "deactivated_at",
+                "listing_removed_at",
                 "posted_at",
             }
 
@@ -525,7 +526,7 @@ class CompaniesDAO(BaseDAO):
         """
         Handle jobs that are no longer on the career page.
 
-        For jobs tracked by ANY user: mark listing_removed_at (preserve for user pipelines)
+        For jobs tracked by ANY user: deactivate (is_active=FALSE, listing_removed_at)
         For jobs not tracked by any user: hard delete (no need to keep orphan data)
 
         Args:
@@ -537,14 +538,15 @@ class CompaniesDAO(BaseDAO):
         """
 
         async def transaction(conn):
-            # Step 1: Mark listing_removed_at for tracked jobs (across ALL users)
+            # Step 1: Deactivate tracked jobs (across ALL users)
             mark_result = await conn.execute(
                 """
                 UPDATE jobs
-                SET listing_removed_at = NOW()
+                SET is_active = FALSE,
+                    listing_removed_at = NOW()
                 WHERE company_id = $1
                   AND application_url != ALL($2)
-                  AND listing_removed_at IS NULL
+                  AND is_active = TRUE
                   AND id IN (SELECT job_id FROM job_tracking)
                 """,
                 company_id,

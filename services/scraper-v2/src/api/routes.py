@@ -10,6 +10,7 @@ from src.queue.models import QueuedJob
 from src.queue.worker import worker_pool
 
 from src.jobs import fetch_job_content
+from src.logging_config import service_logger
 
 from .models import (
     CareerScrapeRequest,
@@ -107,6 +108,7 @@ async def scrape_job(
             "data": result,
         }
     except Exception as e:
+        service_logger.exception(f"fetch_job_content failed for {request.url}: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

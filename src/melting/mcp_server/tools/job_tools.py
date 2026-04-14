@@ -17,7 +17,7 @@ from melting.mcp_server.helpers import (
 )
 
 JobStatus = Literal["saved", "applied", "interviewing", "offer", "rejected", "withdrawn"]
-JobAction = Literal["track", "update", "untrack"]
+JobAction = Literal["track", "update", "untrack", "deactivate"]
 
 
 @mcp.tool
@@ -63,12 +63,16 @@ async def update_job(
     user_id: str = Depends(get_current_user_id),
 ) -> dict:
     """
-    Track, update, or untrack a job.
+    Track, update, untrack, or deactivate a job.
 
     Actions:
     - track: Add job to your pipeline (starts with status "saved")
     - update: Update status or notes for a tracked job
     - untrack: Remove job from your pipeline
+    - deactivate: Mark a job listing as dead/expired. Use this when you
+      encounter a job page that is no longer accepting applications (e.g.,
+      "position has been filled", 404 page, "no longer accepting applications",
+      form extraction fails because the listing is gone).
 
     Valid statuses (for update action):
     - saved: Initial state when job is tracked
@@ -103,8 +107,17 @@ async def update_job(
             "message": "Job untracked" if removed else "Job was not tracked",
         }
 
+    elif action == "deactivate":
+        job = await company_manager.deactivate_job(job_id, reason=notes)
+        return {
+            "job_id": job.id,
+            "is_active": job.is_active,
+            "deactivated_at": str(job.deactivated_at),
+            "message": "Job marked as inactive/dead. It will no longer appear in active job lists.",
+        }
+
     else:
-        return {"error": f"Invalid action: {action}. Must be one of: track, update, untrack"}
+        return {"error": f"Invalid action: {action}. Must be one of: track, update, untrack, deactivate"}
 
 
 @mcp.tool

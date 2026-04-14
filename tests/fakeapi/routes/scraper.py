@@ -9,6 +9,7 @@ Magic triggers for error scenarios (put in career_page_url or application_url fi
 - "__error__" → returns 500
 - "__auth_fail__" → returns 401
 - "__duplicate__" → returns is_duplicate=True
+- "__not_found__" → returns 404 with "not found or removed" detail
 """
 import asyncio
 import uuid
@@ -38,6 +39,8 @@ def check_magic_triggers(value: str):
         raise HTTPException(status_code=500, detail="Internal server error")
     if "__auth_fail__" in value:
         raise HTTPException(status_code=401, detail="Authentication failed")
+    if "__not_found__" in value:
+        raise HTTPException(status_code=404, detail="Job listing not found or removed")
 
 
 async def check_timeout_trigger(value: str):

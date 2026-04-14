@@ -281,7 +281,8 @@ class TestExtractFormStructure:
         )
 
         assert result["found"] is True
-        mock_deps["companies"].update_job.assert_called_once()
+        # application_url is NOT mutated — form_url stored on tracking state instead
+        mock_deps["companies"].update_job.assert_not_called()
 
 
 class TestGetDraftForUrl:

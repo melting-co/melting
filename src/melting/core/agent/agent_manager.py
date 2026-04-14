@@ -21,6 +21,7 @@ from melting.infra.logging import app_logger
 
 CONCURRENCY_LIMIT = 5
 ALLOWED_PAGE_TYPES = {"company_detail", "job_detail", "contact_detail", "job_list", "dashboard"}
+_TERMINAL_STATUSES = {AgentRunStatus.CANCELLED.value, AgentRunStatus.COMPLETED.value, AgentRunStatus.FAILED.value}
 
 _anthropic_client: Any = None
 
@@ -143,14 +144,16 @@ class AgentManager:
                 started_at=datetime.now(timezone.utc),
             )
 
-            ma_session_id = await claude_managed_agent_client.create_session(
-                _anthropic_client, "chat", model
-            )
+            ma_session_id = session.ma_session_id
+            if not ma_session_id:
+                ma_session_id = await claude_managed_agent_client.create_session(
+                    _anthropic_client, "chat", model
+                )
+                await chat_sessions_dao.update(session_id, user_id, ma_session_id=ma_session_id)
             await agent_runs_dao.update_status(
                 run.id, AgentRunStatus.RUNNING.value,
                 ma_session_id=ma_session_id,
             )
-            await chat_sessions_dao.update(session_id, user_id, ma_session_id=ma_session_id)
 
             asyncio.create_task(
                 claude_managed_agent_client.run_turn(
@@ -209,6 +212,12 @@ class AgentManager:
             cost_cents=usage["cost_cents"],
         )
 
+        # Skip status update if run already reached a terminal state (race with user cancel)
+        if run.status in _TERMINAL_STATUSES:
+            app_logger.info(f"Run {run_id} already {run.status}, skipping completion update")
+            await self._check_queue(run.user_id)
+            return
+
         now = datetime.now(timezone.utc)
         session_hours = Decimal("0")
         if run.started_at:
@@ -235,14 +244,25 @@ class AgentManager:
         await self._check_queue(run.user_id)
 
     async def _on_run_error(self, run_id: str, error: str) -> None:
-        """Callback when a run errors. Updates run to failed, checks queue."""
+        """Callback when a run errors. Updates run to failed, clears MA session, checks queue."""
         run = await self._get_run_by_id(run_id)
+
+        # Skip if already terminal (race with user cancel)
+        if run.status in _TERMINAL_STATUSES:
+            app_logger.info(f"Run {run_id} already {run.status}, skipping error update")
+            await self._check_queue(run.user_id)
+            return
 
         await agent_runs_dao.update_status(
             run_id, AgentRunStatus.FAILED.value,
             error=error,
             completed_at=datetime.now(timezone.utc),
         )
+        # Clear MA session so next turn creates a fresh one
+        if run.session_id:
+            await chat_sessions_dao.update(
+                run.session_id, run.user_id, ma_session_id=None
+            )
         app_logger.error(f"Run {run_id} failed: {error}")
 
         await self._check_queue(run.user_id)
@@ -283,9 +303,19 @@ class AgentManager:
         else:
             content = "Continue"
 
-        ma_session_id = await claude_managed_agent_client.create_session(
-            _anthropic_client, claimed.type, claimed.model
-        )
+        ma_session_id = None
+        if claimed.session_id:
+            session = await chat_sessions_dao.get_by_id(claimed.session_id, claimed.user_id)
+            if session:
+                ma_session_id = session.ma_session_id
+        if not ma_session_id:
+            ma_session_id = await claude_managed_agent_client.create_session(
+                _anthropic_client, claimed.type, claimed.model
+            )
+            if claimed.session_id:
+                await chat_sessions_dao.update(
+                    claimed.session_id, claimed.user_id, ma_session_id=ma_session_id
+                )
         await agent_runs_dao.update_status(
             claimed.id, AgentRunStatus.RUNNING.value,
             ma_session_id=ma_session_id,

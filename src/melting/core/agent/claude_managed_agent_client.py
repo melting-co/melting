@@ -164,6 +164,10 @@ def _process_event_stream(
                     case "agent.tool_use":
                         tool_call_count += 1
                         tool_input = event.input
+                        app_logger.info(
+                            f"[Agent] Builtin tool call ({run_id[:8]}): {event.name} "
+                            f"input={str(tool_input)[:200]}"
+                        )
                         collected_tool_calls.append({
                             "id": event.id,
                             "name": event.name,
@@ -186,6 +190,10 @@ def _process_event_stream(
                             (tc["name"] for tc in collected_tool_calls if tc["id"] == event.tool_use_id),
                             None,
                         )
+                        app_logger.info(
+                            f"[Agent] Builtin tool result ({run_id[:8]}): {tool_name_for_result} "
+                            f"result={summary[:150]}"
+                        )
                         collected_tool_results.append({
                             "id": event.tool_use_id,
                             "name": tool_name_for_result,
@@ -203,6 +211,10 @@ def _process_event_stream(
                         tool_name = event.name
                         tool_input = event.input
 
+                        app_logger.info(
+                            f"[Agent] Custom tool call ({run_id[:8]}): {tool_name} "
+                            f"input={str(tool_input)[:200]}"
+                        )
                         collected_tool_calls.append({
                             "id": event.id,
                             "name": tool_name,
@@ -221,6 +233,10 @@ def _process_event_stream(
                             handle_custom_tool(tool_name, tool_input, user_id, email)
                         )
 
+                        app_logger.info(
+                            f"[Agent] Custom tool result ({run_id[:8]}): {tool_name} "
+                            f"result={result[:150]}"
+                        )
                         client.beta.sessions.events.send(
                             ma_session_id,
                             events=[{
@@ -267,9 +283,13 @@ def _process_event_stream(
                         stop_type = getattr(stop_reason, "type", "end_turn") if stop_reason else "end_turn"
 
                         if stop_type == "requires_action":
-                            app_logger.info(f"Session idle (requires_action) for run {run_id} — waiting for tool results")
+                            app_logger.debug(f"Session idle (requires_action) for run {run_id}")
                             continue
 
+                        app_logger.info(
+                            f"[Agent] Turn complete ({run_id[:8]}): "
+                            f"{tool_call_count} tools, {total_input_tokens}in/{total_output_tokens}out tokens"
+                        )
                         full_content = "".join(collected_content)
                         publish_sse("done", {
                             "run_id": run_id,
@@ -308,6 +328,11 @@ def _process_event_stream(
                         })
                         call_async(on_error(run_id, error_msg))
                         break
+
+                    case _:
+                        app_logger.debug(
+                            f"[Agent] Unhandled event ({run_id[:8]}): {event.type}"
+                        )
 
     except Exception as e:
         app_logger.exception(f"Event stream error for run {run_id}: {e}")
