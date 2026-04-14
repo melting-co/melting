@@ -101,6 +101,7 @@ class TestChatMessageCreate:
             user_id=test_user.id,
             type="chat",
             model="claude-sonnet-4-6",
+            concurrency_limit=5,
             session_id=session.id,
         )
 
@@ -203,6 +204,7 @@ class TestChatMessageListByRun:
             user_id=test_user.id,
             type="chat",
             model="claude-sonnet-4-6",
+            concurrency_limit=5,
             session_id=session.id,
         )
 
@@ -235,6 +237,7 @@ class TestChatMessageListByRun:
             user_id=test_user.id,
             type="chat",
             model="claude-sonnet-4-6",
+            concurrency_limit=5,
             session_id=session.id,
         )
 

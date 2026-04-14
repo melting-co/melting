@@ -1,7 +1,7 @@
 """Tests for agent config — tool schema extraction and agent definitions."""
 
 import pytest
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 pytestmark = pytest.mark.unit
 
@@ -300,13 +300,21 @@ class TestEnsureAgentDefinitions:
         mock_agent.id = "agent_test_123"
 
         mock_client = MagicMock()
-        mock_client.beta.agents.create = MagicMock(return_value=mock_agent)
+        mock_client.beta.agents.create = AsyncMock(return_value=mock_agent)
+
+        # agents.list returns empty async iterator (no existing agents → all created)
+        async def empty_list():
+            return
+            yield  # noqa: make it an async generator
+
+        mock_client.beta.agents.list.return_value = empty_list()
 
         import melting.core.agent.agent_config as agent_config_mod
         original_mcp = agent_config_mod.mcp
         agent_config_mod.mcp = mock_mcp
         try:
-            result = await agent_config_mod.ensure_agent_definitions(mock_client)
+            with patch.object(agent_config_mod, "_sync_skills", new=AsyncMock(return_value=[])):
+                result = await agent_config_mod.ensure_agent_definitions(mock_client)
         finally:
             agent_config_mod.mcp = original_mcp
 
@@ -327,13 +335,20 @@ class TestEnsureAgentDefinitions:
         mock_agent.id = "agent_test_123"
 
         mock_client = MagicMock()
-        mock_client.beta.agents.create = MagicMock(return_value=mock_agent)
+        mock_client.beta.agents.create = AsyncMock(return_value=mock_agent)
+
+        async def empty_list():
+            return
+            yield  # noqa: make it an async generator
+
+        mock_client.beta.agents.list.return_value = empty_list()
 
         import melting.core.agent.agent_config as agent_config_mod
         original_mcp = agent_config_mod.mcp
         agent_config_mod.mcp = mock_mcp
         try:
-            result = await agent_config_mod.ensure_agent_definitions(mock_client)
+            with patch.object(agent_config_mod, "_sync_skills", new=AsyncMock(return_value=[])):
+                result = await agent_config_mod.ensure_agent_definitions(mock_client)
         finally:
             agent_config_mod.mcp = original_mcp
 

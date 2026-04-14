@@ -10,6 +10,7 @@
 
 import { useState, useCallback } from 'react';
 import { useAgentSession } from '@/contexts/AgentSessionContext';
+import { useToast } from '@/contexts/ToastContext';
 import { EmptyState } from './EmptyState';
 import { MessageList } from './chat/MessageList';
 import { ChatInput } from './chat/ChatInput';
@@ -19,6 +20,7 @@ import { Button } from '@/components/ui/button';
 
 export function ChatPanel() {
   const { activeTabId, tabs, messages, sendMessage, createSession, stopSession } = useAgentSession();
+  const { toast } = useToast();
   const [selectedModel, setSelectedModel] = useState('claude-sonnet-4-6');
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
@@ -28,15 +30,19 @@ export function ChatPanel() {
 
   const handleSend = useCallback(
     async (content: string) => {
-      if (activeTabId) {
-        sendMessage(activeTabId, content, selectedModel);
-      } else {
-        // Auto-create session and send
-        const session = await createSession(selectedModel);
-        sendMessage(session.id, content, selectedModel);
+      try {
+        if (activeTabId) {
+          await sendMessage(activeTabId, content, hasMessages ? undefined : selectedModel);
+        } else {
+          const session = await createSession(selectedModel);
+          await sendMessage(session.id, content, selectedModel);
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to send message';
+        toast({ title: 'Message failed', description: message, variant: 'error' });
       }
     },
-    [activeTabId, sendMessage, createSession, selectedModel]
+    [activeTabId, hasMessages, sendMessage, createSession, selectedModel, toast]
   );
 
   const handleStop = useCallback(() => {
@@ -55,6 +61,7 @@ export function ChatPanel() {
           onStop={handleStop}
           selectedModel={selectedModel}
           onModelChange={setSelectedModel}
+          modelLocked={false}
         />
       </div>
     );
@@ -71,6 +78,7 @@ export function ChatPanel() {
         onStop={handleStop}
         selectedModel={selectedModel}
         onModelChange={setSelectedModel}
+        modelLocked={hasMessages}
       />
     </div>
   );
@@ -87,6 +95,7 @@ interface InputBarProps {
   onStop: () => void;
   selectedModel: string;
   onModelChange: (model: string) => void;
+  modelLocked: boolean;
 }
 
 function InputBar({
@@ -96,6 +105,7 @@ function InputBar({
   onStop,
   selectedModel,
   onModelChange,
+  modelLocked,
 }: InputBarProps) {
   return (
     <div className="shrink-0 border-t border-border bg-surface px-4 py-3">
@@ -122,7 +132,7 @@ function InputBar({
             disabled={disabled}
           />
         </div>
-        <ModelToggle value={selectedModel} onChange={onModelChange} />
+        <ModelToggle value={selectedModel} onChange={onModelChange} disabled={modelLocked} />
       </div>
     </div>
   );

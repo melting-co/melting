@@ -38,7 +38,7 @@ def _make_run(**overrides):
         id="run-1",
         user_id="user-1",
         session_id="session-1",
-        status="queued",
+        status="running",
         type="chat",
         model="claude-sonnet-4-6",
         ma_session_id=None,
@@ -238,13 +238,13 @@ async def test_send_message_raises_when_session_not_found(manager, mock_deps):
 @pytest.mark.asyncio
 async def test_send_message_creates_running_run_when_slot_available(manager, mock_deps):
     session = _make_session()
-    run_queued = _make_run(status="queued")
+    run_created = _make_run(status="running")
     run_running = _make_run(status="running")
 
     mock_deps["sessions"].get_by_id.return_value = session
     mock_deps["runs"].list_by_user.return_value = []
     mock_deps["runs"].count_active.return_value = 0
-    mock_deps["runs"].create.return_value = run_queued
+    mock_deps["runs"].create.return_value = run_created
     mock_deps["runs"].update_status.return_value = run_running
     mock_deps["sessions"].update.return_value = session
 
@@ -261,7 +261,8 @@ async def test_send_message_rejects_when_slots_full(manager, mock_deps):
 
     mock_deps["sessions"].get_by_id.return_value = session
     mock_deps["runs"].list_by_user.return_value = []
-    mock_deps["runs"].count_active.return_value = 5
+    # Atomic create returns None when concurrency limit reached
+    mock_deps["runs"].create.return_value = None
 
     with pytest.raises(ValidationException, match="Maximum concurrent runs reached"):
         await manager.send_message("session-1", "user-1", "hello", "user@example.com")
@@ -310,13 +311,13 @@ async def test_send_message_missing_page_key_in_page_context(manager, mock_deps)
 @pytest.mark.asyncio
 async def test_send_message_valid_page_context_prefixes_content(manager, mock_deps):
     session = _make_session()
-    run_queued = _make_run(status="queued")
+    run_created = _make_run(status="running")
     run_running = _make_run(status="running")
 
     mock_deps["sessions"].get_by_id.return_value = session
     mock_deps["runs"].list_by_user.return_value = []
     mock_deps["runs"].count_active.return_value = 0
-    mock_deps["runs"].create.return_value = run_queued
+    mock_deps["runs"].create.return_value = run_created
     mock_deps["runs"].update_status.return_value = run_running
     mock_deps["sessions"].update.return_value = session
 
@@ -335,13 +336,13 @@ async def test_send_message_valid_page_context_prefixes_content(manager, mock_de
 @pytest.mark.asyncio
 async def test_send_message_auto_generates_title_for_new_session(manager, mock_deps):
     session = _make_session(title=None)
-    run_queued = _make_run(status="queued")
+    run_created = _make_run(status="running")
     run_running = _make_run(status="running")
 
     mock_deps["sessions"].get_by_id.return_value = session
     mock_deps["runs"].list_by_user.return_value = []
     mock_deps["runs"].count_active.return_value = 0
-    mock_deps["runs"].create.return_value = run_queued
+    mock_deps["runs"].create.return_value = run_created
     mock_deps["runs"].update_status.return_value = run_running
     mock_deps["sessions"].update.return_value = session
 
@@ -358,13 +359,13 @@ async def test_send_message_auto_generates_title_for_new_session(manager, mock_d
 @pytest.mark.asyncio
 async def test_send_message_does_not_overwrite_existing_title(manager, mock_deps):
     session = _make_session(title="Existing Title")
-    run_queued = _make_run(status="queued")
+    run_created = _make_run(status="running")
     run_running = _make_run(status="running")
 
     mock_deps["sessions"].get_by_id.return_value = session
     mock_deps["runs"].list_by_user.return_value = []
     mock_deps["runs"].count_active.return_value = 0
-    mock_deps["runs"].create.return_value = run_queued
+    mock_deps["runs"].create.return_value = run_created
     mock_deps["runs"].update_status.return_value = run_running
     mock_deps["sessions"].update.return_value = session
 
@@ -380,13 +381,13 @@ async def test_send_message_does_not_overwrite_existing_title(manager, mock_deps
 @pytest.mark.asyncio
 async def test_send_message_truncates_long_title(manager, mock_deps):
     session = _make_session(title=None)
-    run_queued = _make_run(status="queued")
+    run_created = _make_run(status="running")
     run_running = _make_run(status="running")
 
     mock_deps["sessions"].get_by_id.return_value = session
     mock_deps["runs"].list_by_user.return_value = []
     mock_deps["runs"].count_active.return_value = 0
-    mock_deps["runs"].create.return_value = run_queued
+    mock_deps["runs"].create.return_value = run_created
     mock_deps["runs"].update_status.return_value = run_running
     mock_deps["sessions"].update.return_value = session
 
@@ -506,22 +507,21 @@ async def test_cancel_run_raises_when_not_found(manager, mock_deps):
 @pytest.mark.asyncio
 async def test_cancel_run_sends_interrupt_when_running(manager, mock_deps):
     run = _make_run(status="running", ma_session_id="ma-sess-123")
-    cancelled_run = _make_run(status="cancelled")
+    cancelled_run = _make_run(status="cancelled", ma_session_id="ma-sess-123")
 
     mock_deps["runs"].get_by_id.return_value = run
     mock_deps["runs"].update_status.return_value = cancelled_run
 
     await manager.cancel_run("run-1", "user-1")
 
-    mock_deps["client"].send_interrupt.assert_awaited_once_with(
-        mock_deps["client"].send_interrupt.call_args.args[0],
-        "ma-sess-123",
-    )
+    # DB update happens first (cancel reorder), then best-effort interrupt
+    mock_deps["runs"].update_status.assert_awaited_once()
+    mock_deps["client"].send_interrupt.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_cancel_run_does_not_send_interrupt_when_queued(manager, mock_deps):
-    run = _make_run(status="queued", ma_session_id=None)
+async def test_cancel_run_does_not_send_interrupt_without_ma_session(manager, mock_deps):
+    run = _make_run(status="running", ma_session_id=None)
     cancelled_run = _make_run(status="cancelled")
 
     mock_deps["runs"].get_by_id.return_value = run
@@ -534,7 +534,7 @@ async def test_cancel_run_does_not_send_interrupt_when_queued(manager, mock_deps
 
 @pytest.mark.asyncio
 async def test_cancel_run_updates_status_to_cancelled(manager, mock_deps):
-    run = _make_run(status="queued", ma_session_id=None)
+    run = _make_run(status="running", ma_session_id=None)
     cancelled_run = _make_run(status="cancelled")
 
     mock_deps["runs"].get_by_id.return_value = run

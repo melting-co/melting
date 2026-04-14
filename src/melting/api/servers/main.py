@@ -98,7 +98,7 @@ async def lifespan(app: FastAPI):
                     from melting.core.agent import claude_managed_agent_client
                     from melting.core.agent.agent_manager import agent_manager
 
-                    anthropic_client = anthropic.Anthropic(api_key=anthropic_api_key)
+                    anthropic_client = anthropic.AsyncAnthropic(api_key=anthropic_api_key)
                     agent_manager.set_client(anthropic_client)
 
                     await claude_managed_agent_client.ensure_startup(anthropic_client)

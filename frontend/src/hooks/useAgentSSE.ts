@@ -68,7 +68,9 @@ export function useAgentSSE(callbacks: SSECallbacks) {
     eventSourceRef.current = es;
 
     es.onopen = () => {
+      console.log('[SSE] Connection opened');
       if (hasConnectedRef.current) {
+        console.log('[SSE] Reconnected — firing onReconnect');
         callbacksRef.current.onReconnect?.();
       }
       hasConnectedRef.current = true;
@@ -79,45 +81,58 @@ export function useAgentSSE(callbacks: SSECallbacks) {
     // Named event listeners for each SSE event type
     es.addEventListener('text_delta', (event) => {
       try {
-        callbacksRef.current.onTextDelta(JSON.parse(event.data));
-      } catch { /* ignore parse errors */ }
+        const data = JSON.parse(event.data);
+        console.log('[SSE] text_delta', data.run_id?.slice(0, 8), data.content?.slice(0, 80));
+        callbacksRef.current.onTextDelta(data);
+      } catch (e) { console.error('[SSE] text_delta parse error', e); }
     });
 
     es.addEventListener('tool_call_start', (event) => {
       try {
-        callbacksRef.current.onToolCallStart(JSON.parse(event.data));
-      } catch { /* ignore parse errors */ }
+        const data = JSON.parse(event.data);
+        console.log('[SSE] tool_call_start', data.run_id?.slice(0, 8), data.name);
+        callbacksRef.current.onToolCallStart(data);
+      } catch (e) { console.error('[SSE] tool_call_start parse error', e); }
     });
 
     es.addEventListener('tool_result', (event) => {
       try {
-        callbacksRef.current.onToolResult(JSON.parse(event.data));
-      } catch { /* ignore parse errors */ }
+        const data = JSON.parse(event.data);
+        console.log('[SSE] tool_result', data.run_id?.slice(0, 8), data.name);
+        callbacksRef.current.onToolResult(data);
+      } catch (e) { console.error('[SSE] tool_result parse error', e); }
     });
 
     es.addEventListener('usage', (event) => {
       try {
-        callbacksRef.current.onUsage(JSON.parse(event.data));
-      } catch { /* ignore parse errors */ }
+        const data = JSON.parse(event.data);
+        console.log('[SSE] usage', data.run_id?.slice(0, 8), data.input_tokens, 'in', data.output_tokens, 'out');
+        callbacksRef.current.onUsage(data);
+      } catch (e) { console.error('[SSE] usage parse error', e); }
     });
 
     es.addEventListener('done', (event) => {
       try {
-        callbacksRef.current.onDone(JSON.parse(event.data));
-      } catch { /* ignore parse errors */ }
+        const data = JSON.parse(event.data);
+        console.log('[SSE] done', data.run_id?.slice(0, 8), data.status);
+        callbacksRef.current.onDone(data);
+      } catch (e) { console.error('[SSE] done parse error', e); }
     });
 
     es.addEventListener('error', (event) => {
       // SSE spec: named 'error' events carry data; connection errors don't
       if (event instanceof MessageEvent && event.data) {
         try {
-          callbacksRef.current.onError(JSON.parse(event.data));
-        } catch { /* ignore parse errors */ }
+          const data = JSON.parse(event.data);
+          console.error('[SSE] error event', data);
+          callbacksRef.current.onError(data);
+        } catch (e) { console.error('[SSE] error parse error', e); }
       }
     });
 
     // Connection error — auto-reconnect with exponential backoff
-    es.onerror = () => {
+    es.onerror = (e) => {
+      console.warn('[SSE] Connection error, will reconnect in', backoffRef.current, 'ms', e);
       setConnected(false);
       es.close();
       eventSourceRef.current = null;
@@ -127,6 +142,7 @@ export function useAgentSSE(callbacks: SSECallbacks) {
 
       reconnectTimerRef.current = setTimeout(() => {
         reconnectTimerRef.current = null;
+        console.log('[SSE] Attempting reconnect...');
         connect();
       }, delay);
     };

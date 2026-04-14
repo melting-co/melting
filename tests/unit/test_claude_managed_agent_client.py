@@ -1,6 +1,5 @@
 """Unit tests for ClaudeManagedAgentClient — Anthropic SDK wrapper."""
 
-import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -24,32 +23,40 @@ def _make_idle_event(stop_type: str = "end_turn") -> MagicMock:
     return _make_event("session.status_idle", stop_reason=stop_reason)
 
 
-def _make_stream(*events) -> MagicMock:
-    """Build a mock context-manager stream that yields the given events."""
+def _make_async_stream(*events):
+    """Build a mock async context-manager stream that yields the given events."""
     stream = MagicMock()
-    stream.__enter__ = MagicMock(return_value=iter(events))
-    stream.__exit__ = MagicMock(return_value=False)
+
+    async def async_iter():
+        for e in events:
+            yield e
+
+    stream.__aenter__ = AsyncMock(return_value=async_iter())
+    stream.__aexit__ = AsyncMock(return_value=False)
     return stream
 
 
 def _make_client(stream=None, session_id="session-1", agent_id="agent-1", environment_id="env-1"):
-    """Build a mock Anthropic client."""
+    """Build a mock AsyncAnthropic client."""
     client = MagicMock()
 
     mock_agent = MagicMock()
     mock_agent.id = agent_id
-    client.beta.agents.create.return_value = mock_agent
+    client.beta.agents.create = AsyncMock(return_value=mock_agent)
+    client.beta.agents.update = AsyncMock(return_value=mock_agent)
 
     mock_env = MagicMock()
     mock_env.id = environment_id
-    client.beta.environments.create.return_value = mock_env
+    client.beta.environments.create = AsyncMock(return_value=mock_env)
 
     mock_session = MagicMock()
     mock_session.id = session_id
-    client.beta.sessions.create.return_value = mock_session
+    client.beta.sessions.create = AsyncMock(return_value=mock_session)
+
+    client.beta.sessions.events.send = AsyncMock()
 
     if stream is not None:
-        client.beta.sessions.events.stream.return_value = stream
+        client.beta.sessions.events.stream = AsyncMock(return_value=stream)
 
     return client
 
@@ -140,15 +147,15 @@ class TestCreateSession:
         assert isinstance(result, str)
 
 
-class TestProcessEventStream:
-    """Test _process_event_stream directly (it's synchronous, easier to test)."""
+class TestRunTurn:
+    """Test run_turn (async event stream processing)."""
 
-    def _run_stream(self, events, tool_result="ok"):
-        """Helper: run _process_event_stream with given events, return captured SSE publishes."""
-        import threading
+    async def _run_stream(self, events, tool_result="ok", model="claude-sonnet-4-6"):
+        """Helper: run run_turn with given events, return captured SSE publishes."""
         from melting.core.agent import claude_managed_agent_client as mod
 
-        client = _make_client(stream=_make_stream(*events))
+        stream = _make_async_stream(*events)
+        client = _make_client(stream=stream)
 
         sse_calls = []
         on_complete_calls = []
@@ -166,56 +173,36 @@ class TestProcessEventStream:
         async def fake_handle_custom_tool(tool_name, tool_input, user_id, email):
             return tool_result
 
-        loop = asyncio.new_event_loop()
-        thread_done = threading.Event()
-
-        def run_in_thread():
-            mod._process_event_stream(
-                client,
-                "session-1",
-                "hello",
-                "user-1",
-                "user@test.com",
-                "run-1",
-                fake_on_complete,
-                fake_on_error,
-                loop,
-            )
-            thread_done.set()
-
-        async def drive_loop():
-            thread = threading.Thread(target=run_in_thread)
-            thread.start()
-            while not thread_done.is_set():
-                await asyncio.sleep(0.01)
-            thread.join(timeout=5)
-
         with patch.object(mod.agent_sse_channel, "publish", side_effect=fake_publish), \
              patch("melting.core.agent.claude_managed_agent_client.handle_custom_tool",
                    side_effect=fake_handle_custom_tool):
-            loop.run_until_complete(drive_loop())
+            await mod.run_turn(
+                client, "session-1", "hello", "user-1", "user@test.com",
+                "run-1", model, fake_on_complete, fake_on_error,
+            )
 
-        loop.close()
         return sse_calls, on_complete_calls, on_error_calls
 
-    def test_agent_message_publishes_text_delta(self):
+    @pytest.mark.asyncio
+    async def test_agent_message_publishes_text_delta(self):
         block = MagicMock()
         block.text = "Hello world"
         msg_event = _make_event("agent.message", content=[block])
         idle_event = _make_idle_event()
 
-        sse_calls, on_complete_calls, _ = self._run_stream([msg_event, idle_event])
+        sse_calls, on_complete_calls, _ = await self._run_stream([msg_event, idle_event])
 
         text_deltas = [(t, d) for t, d in sse_calls if t == "text_delta"]
         assert len(text_deltas) == 1
         assert text_deltas[0][1]["content"] == "Hello world"
         assert text_deltas[0][1]["run_id"] == "run-1"
 
-    def test_agent_tool_use_publishes_tool_call_start(self):
+    @pytest.mark.asyncio
+    async def test_agent_tool_use_publishes_tool_call_start(self):
         tool_event = _make_event("agent.tool_use", id="tool-1", name="web_search", input={"query": "q"})
         idle_event = _make_idle_event()
 
-        sse_calls, _, _ = self._run_stream([tool_event, idle_event])
+        sse_calls, _, _ = await self._run_stream([tool_event, idle_event])
 
         tool_starts = [(t, d) for t, d in sse_calls if t == "tool_call_start"]
         assert len(tool_starts) == 1
@@ -223,13 +210,13 @@ class TestProcessEventStream:
         assert tool_starts[0][1]["builtin"] is True
         assert tool_starts[0][1]["run_id"] == "run-1"
 
-    def test_agent_tool_result_publishes_tool_result_with_name(self):
-        # Need a preceding tool_use event so the name can be looked up
+    @pytest.mark.asyncio
+    async def test_agent_tool_result_publishes_tool_result_with_name(self):
         tool_event = _make_event("agent.tool_use", id="tool-1", name="web_search", input={"query": "q"})
         result_event = _make_event("agent.tool_result", id="r-1", content="result data", tool_use_id="tool-1")
         idle_event = _make_idle_event()
 
-        sse_calls, _, _ = self._run_stream([tool_event, result_event, idle_event])
+        sse_calls, _, _ = await self._run_stream([tool_event, result_event, idle_event])
 
         tool_results = [(t, d) for t, d in sse_calls if t == "tool_result"]
         assert len(tool_results) == 1
@@ -237,7 +224,8 @@ class TestProcessEventStream:
         assert tool_results[0][1]["run_id"] == "run-1"
         assert tool_results[0][1]["name"] == "web_search"
 
-    def test_agent_custom_tool_use_dispatches_and_publishes_sse(self):
+    @pytest.mark.asyncio
+    async def test_agent_custom_tool_use_dispatches_and_publishes_sse(self):
         custom_event = _make_event(
             "agent.custom_tool_use",
             id="custom-1",
@@ -246,7 +234,9 @@ class TestProcessEventStream:
         )
         idle_event = _make_idle_event()
 
-        sse_calls, _, _ = self._run_stream([custom_event, idle_event], tool_result='{"companies": []}')
+        sse_calls, _, _ = await self._run_stream(
+            [custom_event, idle_event], tool_result='{"companies": []}'
+        )
 
         tool_starts = [(t, d) for t, d in sse_calls if t == "tool_call_start"]
         tool_results = [(t, d) for t, d in sse_calls if t == "tool_result"]
@@ -260,8 +250,8 @@ class TestProcessEventStream:
         assert tool_results[0][1]["name"] == "search_companies"
         assert tool_results[0][1]["result"] == '{"companies": []}'
 
-    def test_agent_custom_tool_use_sends_result_back_to_ma(self):
-        import threading
+    @pytest.mark.asyncio
+    async def test_agent_custom_tool_use_sends_result_back_to_ma(self):
         from melting.core.agent import claude_managed_agent_client as mod
 
         custom_event = _make_event(
@@ -272,49 +262,35 @@ class TestProcessEventStream:
         )
         idle_event = _make_idle_event()
 
-        client = _make_client(stream=_make_stream(custom_event, idle_event))
-        loop = asyncio.new_event_loop()
-        thread_done = threading.Event()
+        stream = _make_async_stream(custom_event, idle_event)
+        client = _make_client(stream=stream)
 
-        async def fake_publish(user_id, event_type, data):
+        async def fake_publish(*args):
             pass
 
-        async def fake_on_complete(*args, **kwargs):
+        async def fake_on_complete(*args):
             pass
 
-        async def fake_on_error(*args, **kwargs):
+        async def fake_on_error(*args):
             pass
 
-        async def fake_handle_custom_tool(tool_name, tool_input, user_id, email):
+        async def fake_handle_custom_tool(*args):
             return "tool result string"
-
-        def run_in_thread():
-            mod._process_event_stream(
-                client, "session-1", "hello", "user-1", "user@test.com", "run-1",
-                fake_on_complete, fake_on_error, loop,
-            )
-            thread_done.set()
-
-        async def drive_loop():
-            thread = threading.Thread(target=run_in_thread)
-            thread.start()
-            while not thread_done.is_set():
-                await asyncio.sleep(0.01)
-            thread.join(timeout=5)
 
         with patch.object(mod.agent_sse_channel, "publish", side_effect=fake_publish), \
              patch("melting.core.agent.claude_managed_agent_client.handle_custom_tool",
                    side_effect=fake_handle_custom_tool):
-            loop.run_until_complete(drive_loop())
-
-        loop.close()
+            await mod.run_turn(
+                client, "session-1", "hello", "user-1", "user@test.com",
+                "run-1", "claude-sonnet-4-6", fake_on_complete, fake_on_error,
+            )
 
         send_calls = client.beta.sessions.events.send.call_args_list
         tool_result_sends = [
             call for call in send_calls
             if any(
-                e.get("type") == "user.custom_tool_result"
-                for e in call.kwargs.get("events", [])
+                e["type"] == "user.custom_tool_result"
+                for e in call.kwargs["events"]
             )
         ]
         assert len(tool_result_sends) == 1
@@ -322,14 +298,15 @@ class TestProcessEventStream:
         assert events_sent[0]["custom_tool_use_id"] == "custom-1"
         assert events_sent[0]["content"][0]["text"] == "tool result string"
 
-    def test_span_model_request_end_publishes_usage(self):
+    @pytest.mark.asyncio
+    async def test_span_model_request_end_publishes_usage(self):
         usage = MagicMock()
         usage.input_tokens = 100
         usage.output_tokens = 50
         span_event = _make_event("span.model_request_end", model_usage=usage)
         idle_event = _make_idle_event()
 
-        sse_calls, _, _ = self._run_stream([span_event, idle_event])
+        sse_calls, _, _ = await self._run_stream([span_event, idle_event])
 
         usage_events = [(t, d) for t, d in sse_calls if t == "usage"]
         assert len(usage_events) == 1
@@ -337,7 +314,8 @@ class TestProcessEventStream:
         assert usage_events[0][1]["output_tokens"] == 50
         assert usage_events[0][1]["run_id"] == "run-1"
 
-    def test_span_model_request_end_accumulates_tokens(self):
+    @pytest.mark.asyncio
+    async def test_span_model_request_end_accumulates_tokens(self):
         usage1 = MagicMock()
         usage1.input_tokens = 100
         usage1.output_tokens = 50
@@ -350,20 +328,21 @@ class TestProcessEventStream:
 
         idle_event = _make_idle_event()
 
-        sse_calls, on_complete_calls, _ = self._run_stream([span1, span2, idle_event])
+        sse_calls, on_complete_calls, _ = await self._run_stream([span1, span2, idle_event])
 
         assert len(on_complete_calls) == 1
         usage_totals = on_complete_calls[0][4]
         assert usage_totals["input_tokens"] == 300
         assert usage_totals["output_tokens"] == 150
 
-    def test_session_status_idle_calls_on_turn_complete(self):
+    @pytest.mark.asyncio
+    async def test_session_status_idle_calls_on_turn_complete(self):
         block = MagicMock()
         block.text = "Done response"
         msg_event = _make_event("agent.message", content=[block])
         idle_event = _make_idle_event()
 
-        _, on_complete_calls, _ = self._run_stream([msg_event, idle_event])
+        _, on_complete_calls, _ = await self._run_stream([msg_event, idle_event])
 
         assert len(on_complete_calls) == 1
         run_id, content, tool_calls, tool_results, usage = on_complete_calls[0]
@@ -372,17 +351,19 @@ class TestProcessEventStream:
         assert tool_calls == []
         assert tool_results == []
 
-    def test_session_status_idle_publishes_done_sse(self):
+    @pytest.mark.asyncio
+    async def test_session_status_idle_publishes_done_sse(self):
         idle_event = _make_idle_event()
 
-        sse_calls, _, _ = self._run_stream([idle_event])
+        sse_calls, _, _ = await self._run_stream([idle_event])
 
         done_events = [(t, d) for t, d in sse_calls if t == "done"]
         assert len(done_events) == 1
         assert done_events[0][1]["status"] == "completed"
         assert done_events[0][1]["run_id"] == "run-1"
 
-    def test_requires_action_idle_continues_loop(self):
+    @pytest.mark.asyncio
+    async def test_requires_action_idle_continues_loop(self):
         """session.status_idle with requires_action should not break — waits for tool results."""
         block = MagicMock()
         block.text = "Here is your answer"
@@ -390,11 +371,10 @@ class TestProcessEventStream:
         msg_event = _make_event("agent.message", content=[block])
         end_turn_idle = _make_idle_event("end_turn")
 
-        sse_calls, on_complete_calls, _ = self._run_stream(
+        sse_calls, on_complete_calls, _ = await self._run_stream(
             [requires_action_idle, msg_event, end_turn_idle]
         )
 
-        # Should NOT have broken on requires_action — should have continued to agent.message
         text_deltas = [(t, d) for t, d in sse_calls if t == "text_delta"]
         assert len(text_deltas) == 1
         assert text_deltas[0][1]["content"] == "Here is your answer"
@@ -402,44 +382,51 @@ class TestProcessEventStream:
         assert len(on_complete_calls) == 1
         assert on_complete_calls[0][1] == "Here is your answer"
 
-    def test_session_status_terminated_calls_on_error(self):
+    @pytest.mark.asyncio
+    async def test_session_status_terminated_calls_on_error(self):
         terminated_event = _make_event("session.status_terminated")
 
-        _, _, on_error_calls = self._run_stream([terminated_event])
+        _, _, on_error_calls = await self._run_stream([terminated_event])
 
         assert len(on_error_calls) == 1
         assert on_error_calls[0][0] == "run-1"
         assert "terminated" in on_error_calls[0][1].lower()
 
-    def test_session_status_terminated_publishes_error_sse(self):
+    @pytest.mark.asyncio
+    async def test_session_status_terminated_publishes_error_sse(self):
         terminated_event = _make_event("session.status_terminated")
 
-        sse_calls, _, _ = self._run_stream([terminated_event])
+        sse_calls, _, _ = await self._run_stream([terminated_event])
 
         error_events = [(t, d) for t, d in sse_calls if t == "error"]
         assert len(error_events) == 1
         assert error_events[0][1]["code"] == "terminated"
         assert error_events[0][1]["run_id"] == "run-1"
 
-    def test_session_error_calls_on_error(self):
+    @pytest.mark.asyncio
+    async def test_session_error_calls_on_error(self):
         error_event = _make_event("session.error", error="something broke")
 
-        _, _, on_error_calls = self._run_stream([error_event])
+        _, _, on_error_calls = await self._run_stream([error_event])
 
         assert len(on_error_calls) == 1
-        assert "something broke" in on_error_calls[0][1]
+        # Error message is sanitized — should not contain raw exception
+        assert "session error" in on_error_calls[0][1].lower()
 
-    def test_session_error_publishes_error_sse(self):
+    @pytest.mark.asyncio
+    async def test_session_error_publishes_generic_error_sse(self):
         error_event = _make_event("session.error", error="connection lost")
 
-        sse_calls, _, _ = self._run_stream([error_event])
+        sse_calls, _, _ = await self._run_stream([error_event])
 
         error_events = [(t, d) for t, d in sse_calls if t == "error"]
         assert len(error_events) == 1
         assert error_events[0][1]["code"] == "session_error"
-        assert "connection lost" in error_events[0][1]["message"]
+        # Should NOT contain raw error — sanitized
+        assert "connection lost" not in error_events[0][1]["message"]
 
-    def test_tool_result_summary_truncated_at_200_chars(self):
+    @pytest.mark.asyncio
+    async def test_tool_result_summary_truncated_at_200_chars(self):
         long_result = "x" * 300
         result_event = _make_event(
             "agent.tool_result",
@@ -449,12 +436,13 @@ class TestProcessEventStream:
         )
         idle_event = _make_idle_event()
 
-        sse_calls, _, _ = self._run_stream([result_event, idle_event])
+        sse_calls, _, _ = await self._run_stream([result_event, idle_event])
 
         tool_results = [(t, d) for t, d in sse_calls if t == "tool_result"]
         assert len(tool_results[0][1]["summary"]) == 200
 
-    def test_custom_tool_result_includes_full_result_in_sse(self):
+    @pytest.mark.asyncio
+    async def test_custom_tool_result_includes_full_result_in_sse(self):
         long_result = "y" * 300
         custom_event = _make_event(
             "agent.custom_tool_use",
@@ -464,14 +452,13 @@ class TestProcessEventStream:
         )
         idle_event = _make_idle_event()
 
-        sse_calls, _, _ = self._run_stream(
+        sse_calls, _, _ = await self._run_stream(
             [custom_event, idle_event],
             tool_result=long_result,
         )
 
         tool_results = [(t, d) for t, d in sse_calls if t == "tool_result"]
         assert len(tool_results) == 1
-        # SSE gets full result for frontend card rendering
         assert len(tool_results[0][1]["result"]) == 300
         assert tool_results[0][1]["name"] == "search_companies"
 
@@ -491,11 +478,12 @@ class TestSendInterrupt:
         )
 
     @pytest.mark.asyncio
-    async def test_exception_does_not_propagate(self):
+    async def test_exception_propagates(self):
+        """send_interrupt no longer swallows — caller handles."""
         from melting.core.agent.claude_managed_agent_client import send_interrupt
 
         client = _make_client()
-        client.beta.sessions.events.send.side_effect = RuntimeError("network error")
+        client.beta.sessions.events.send = AsyncMock(side_effect=RuntimeError("network error"))
 
-        # Should not raise
-        await send_interrupt(client, "session-42")
+        with pytest.raises(RuntimeError, match="network error"):
+            await send_interrupt(client, "session-42")

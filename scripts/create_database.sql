@@ -1220,8 +1220,8 @@ CREATE TABLE agent_runs (
     ma_session_id VARCHAR(100),
     type VARCHAR(20) NOT NULL DEFAULT 'chat'
         CHECK (type IN ('chat', 'workflow')),
-    status VARCHAR(20) NOT NULL DEFAULT 'queued'
-        CHECK (status IN ('queued', 'running', 'review_pending', 'completed', 'failed', 'cancelled', 'interrupted')),
+    status VARCHAR(20) NOT NULL DEFAULT 'running'
+        CHECK (status IN ('running', 'review_pending', 'completed', 'failed', 'cancelled', 'interrupted')),
     workflow_name VARCHAR(100),
     workflow_params JSONB,
     review_items JSONB,
@@ -1241,7 +1241,7 @@ CREATE TABLE agent_runs (
 
 CREATE INDEX idx_agent_runs_user_status ON agent_runs(user_id, status);
 CREATE INDEX idx_agent_runs_user_active ON agent_runs(user_id)
-    WHERE status IN ('queued', 'running', 'review_pending');
+    WHERE status IN ('running', 'review_pending');
 CREATE INDEX idx_agent_runs_session ON agent_runs(session_id);
 CREATE INDEX idx_agent_runs_company ON agent_runs(company_id) WHERE company_id IS NOT NULL;
 

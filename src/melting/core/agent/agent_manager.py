@@ -98,6 +98,10 @@ class AgentManager:
         active_runs = await agent_runs_dao.list_by_user(user_id, status="running")
         for run in active_runs:
             if run.session_id == session_id:
+                app_logger.warning(
+                    f"[Agent] Blocked send — session {session_id[:8]} has active run "
+                    f"{run.id[:8]} (status={run.status}, started={run.started_at})"
+                )
                 raise ValidationException("Session already has an active run")
 
         agent_content = content
@@ -114,7 +118,16 @@ class AgentManager:
             )
             agent_content = f"[Viewing: {page_type} — {entity_name}] {content}"
 
-        model = model_override or session.model
+        model = model_override if model_override is not None else session.model
+
+        # Validate model before creating any DB records — prevents orphaned runs
+        ma_session_id = session.ma_session_id
+        if ma_session_id and model != session.model:
+            raise ValidationException(
+                f"Cannot change model mid-session. This session uses {session.model}. "
+                "Start a new chat to use a different model."
+            )
+
         await chat_messages_dao.create(
             session_id=session_id,
             role="user",
@@ -126,25 +139,23 @@ class AgentManager:
             title = content[:50] + ("..." if len(content) > 50 else "")
             await chat_sessions_dao.update(session_id, user_id, title=title)
 
-        active_count = await agent_runs_dao.count_active(user_id)
-        if active_count >= CONCURRENCY_LIMIT:
-            raise ValidationException(
-                f"Maximum concurrent runs reached ({CONCURRENCY_LIMIT}). "
-                "Wait for a running agent to finish before starting another."
-            )
-
         run = await agent_runs_dao.create(
             user_id=user_id,
             type="chat",
             model=model,
+            concurrency_limit=CONCURRENCY_LIMIT,
             session_id=session_id,
         )
+        if run is None:
+            raise ValidationException(
+                f"Maximum concurrent runs reached ({CONCURRENCY_LIMIT}). "
+                "Wait for a running agent to finish before starting another."
+            )
         run = await agent_runs_dao.update_status(
             run.id, AgentRunStatus.RUNNING.value,
             started_at=datetime.now(timezone.utc),
         )
 
-        ma_session_id = session.ma_session_id
         if not ma_session_id:
             ma_session_id = await claude_managed_agent_client.create_session(
                 _anthropic_client, "chat", model
@@ -163,6 +174,7 @@ class AgentManager:
                 user_id,
                 email,
                 run.id,
+                model,
                 self._on_turn_complete,
                 self._on_run_error,
             )
@@ -259,11 +271,21 @@ class AgentManager:
         if not run:
             raise ResourceNotFoundException(f"Agent run {run_id} not found")
 
-        if run.status == AgentRunStatus.RUNNING.value and run.ma_session_id:
-            await claude_managed_agent_client.send_interrupt(_anthropic_client, run.ma_session_id)
+        # Mark cancelled in-memory first so run_turn short-circuits custom tools immediately
+        claude_managed_agent_client.mark_run_cancelled(run_id)
 
+        # Set CANCELLED in DB — the terminal status guard in _on_turn_complete
+        # will skip any completion update that arrives after this.
         run = await agent_runs_dao.update_status(run_id, AgentRunStatus.CANCELLED.value)
         app_logger.info(f"Run {run_id} cancelled")
+
+        # Best-effort interrupt — if this fails, the MA session may continue
+        # burning tokens, but our DB is already correct.
+        if run.status == AgentRunStatus.CANCELLED.value and run.ma_session_id:
+            try:
+                await claude_managed_agent_client.send_interrupt(_anthropic_client, run.ma_session_id)
+            except Exception as e:
+                app_logger.warning(f"Interrupt failed for MA session {run.ma_session_id}: {e}")
         return run.model_dump()
 
     async def list_runs(

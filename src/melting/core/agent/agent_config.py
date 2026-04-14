@@ -120,11 +120,11 @@ def get_builtin_tools_config() -> dict[str, Any]:
     }
 
 
-def _sync_skills(client: Any) -> list[dict]:
+async def _sync_skills(client: Any) -> list[dict]:
     """Sync local skill directories to Anthropic. Reuses existing skills, creates new versions."""
     # Build lookup of existing skills by display_title
     existing = {}
-    for page in client.beta.skills.list(source="custom", betas=["skills-2025-10-02"]):
+    async for page in client.beta.skills.list(source="custom", betas=["skills-2025-10-02"]):
         existing[page.display_title] = page.id
 
     skills = []
@@ -137,14 +137,14 @@ def _sync_skills(client: Any) -> list[dict]:
         try:
             if name in existing:
                 skill_id = existing[name]
-                client.beta.skills.versions.create(
+                await client.beta.skills.versions.create(
                     skill_id=skill_id,
                     files=files,
                     betas=["skills-2025-10-02"],
                 )
                 app_logger.info(f"Updated skill: {name} → {skill_id}")
             else:
-                skill = client.beta.skills.create(
+                skill = await client.beta.skills.create(
                     display_title=name,
                     files=files,
                     betas=["skills-2025-10-02"],
@@ -158,17 +158,19 @@ def _sync_skills(client: Any) -> list[dict]:
                 "version": "latest",
             })
         except Exception as e:
-            app_logger.warning(f"Failed to sync skill {name}: {e}")
+            raise RuntimeError(f"Failed to sync skill {name}: {e}") from e
 
     app_logger.info(f"Synced {len(skills)} skills")
     return skills
 
 
 async def ensure_agent_definitions(client: Any) -> dict[str, str]:
-    """Create agent definitions for each (type, model) combination.
+    """Create or update agent definitions for each (type, model) combination.
+
+    Reuses existing agents by name to avoid accumulating duplicates.
 
     Args:
-        client: Anthropic client instance
+        client: AsyncAnthropic client instance
 
     Returns:
         Dictionary mapping agent key to agent_id, e.g. {"chat:claude-sonnet-4-6": "agent_xxx"}
@@ -176,25 +178,36 @@ async def ensure_agent_definitions(client: Any) -> dict[str, str]:
     custom_tools = await get_custom_tools()
     system_prompt = get_system_prompt()
     builtin_tools = get_builtin_tools_config()
-    skills = _sync_skills(client)
+    skills = await _sync_skills(client)
 
     all_tools = [builtin_tools] + custom_tools
+
+    # Build lookup of existing agents by name → (id, version)
+    existing: dict[str, tuple[str, int]] = {}
+    async for agent in client.beta.agents.list():
+        existing[agent.name] = (agent.id, agent.version)
 
     definitions = {}
 
     for (agent_type, model), name in AGENT_DEFINITIONS.items():
         key = f"{agent_type}:{model}"
-
-        agent = client.beta.agents.create(
-            name=name,
+        agent_kwargs = dict(
             model=model,
             system=system_prompt,
             tools=all_tools,
             skills=skills,
         )
 
-        definitions[key] = agent.id
-        app_logger.info(f"Created agent definition: {name} → {agent.id}")
+        if name in existing:
+            agent_id, version = existing[name]
+            await client.beta.agents.update(agent_id, version=version, **agent_kwargs)
+            app_logger.info(f"Updated agent definition: {name} → {agent_id}")
+        else:
+            agent = await client.beta.agents.create(name=name, **agent_kwargs)
+            agent_id = agent.id
+            app_logger.info(f"Created agent definition: {name} → {agent_id}")
+
+        definitions[key] = agent_id
 
     app_logger.info(f"Ensured {len(definitions)} agent definitions with {len(skills)} skills")
     return definitions

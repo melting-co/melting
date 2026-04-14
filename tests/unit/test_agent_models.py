@@ -18,17 +18,11 @@ class TestAgentRunStatus:
 
     def test_all_values(self):
         assert set(s.value for s in AgentRunStatus) == {
-            "queued", "running", "review_pending", "completed",
+            "running", "review_pending", "completed",
             "failed", "cancelled", "interrupted",
         }
 
     # Valid transitions
-    def test_queued_to_running(self):
-        assert AgentRunStatus.can_transition(AgentRunStatus.QUEUED, AgentRunStatus.RUNNING)
-
-    def test_queued_to_cancelled(self):
-        assert AgentRunStatus.can_transition(AgentRunStatus.QUEUED, AgentRunStatus.CANCELLED)
-
     def test_running_to_review_pending(self):
         assert AgentRunStatus.can_transition(AgentRunStatus.RUNNING, AgentRunStatus.REVIEW_PENDING)
 
@@ -53,8 +47,9 @@ class TestAgentRunStatus:
     def test_review_pending_to_interrupted(self):
         assert AgentRunStatus.can_transition(AgentRunStatus.REVIEW_PENDING, AgentRunStatus.INTERRUPTED)
 
-    def test_failed_to_queued(self):
-        assert AgentRunStatus.can_transition(AgentRunStatus.FAILED, AgentRunStatus.QUEUED)
+    def test_failed_is_terminal(self):
+        for status in AgentRunStatus:
+            assert not AgentRunStatus.can_transition(AgentRunStatus.FAILED, status)
 
     # Invalid transitions
     def test_completed_is_terminal(self):
@@ -69,14 +64,9 @@ class TestAgentRunStatus:
         for status in AgentRunStatus:
             assert not AgentRunStatus.can_transition(AgentRunStatus.INTERRUPTED, status)
 
-    def test_queued_cannot_skip_to_completed(self):
-        assert not AgentRunStatus.can_transition(AgentRunStatus.QUEUED, AgentRunStatus.COMPLETED)
-
-    def test_queued_cannot_skip_to_failed(self):
-        assert not AgentRunStatus.can_transition(AgentRunStatus.QUEUED, AgentRunStatus.FAILED)
-
-    def test_running_cannot_go_back_to_queued(self):
-        assert not AgentRunStatus.can_transition(AgentRunStatus.RUNNING, AgentRunStatus.QUEUED)
+    def test_running_to_running_allowed(self):
+        """Running → Running is allowed for field updates (e.g. ma_session_id)."""
+        assert AgentRunStatus.can_transition(AgentRunStatus.RUNNING, AgentRunStatus.RUNNING)
 
 
 class TestAgentRunType:
@@ -129,7 +119,7 @@ class TestChatMessage:
 class TestAgentRun:
     def test_create_with_defaults(self):
         run = AgentRun(id="run-1", user_id="user-1", model="claude-sonnet-4-6")
-        assert run.status == "queued"
+        assert run.status == "running"
         assert run.type == "chat"
         assert run.retry_count == 0
         assert run.total_input_tokens == 0

@@ -78,27 +78,31 @@ class AgentSSEChannel:
 
     def __init__(self):
         self._states: Dict[str, AgentSSEState] = {}
-        self._lock = asyncio.Lock()
 
-    async def _get_state(self, user_id: str) -> AgentSSEState:
-        """Get or create SSE state for a user."""
-        async with self._lock:
-            now = time.time()
-            stale_keys = [
-                k for k, v in self._states.items()
-                if not v.subscribers and (now - v.last_activity) > STALE_STATE_TTL_SECONDS
-            ]
-            for k in stale_keys:
-                del self._states[k]
-                app_logger.debug(f"Cleaned up stale AgentSSE state for user {k}")
+    def _get_state(self, user_id: str) -> AgentSSEState:
+        """Get or create SSE state for a user.
 
-            if user_id not in self._states:
-                self._states[user_id] = AgentSSEState()
-            return self._states[user_id]
+        Safe without a lock — asyncio is single-threaded, so dict
+        reads/writes don't race. Stale cleanup runs in _cleanup_stale().
+        """
+        if user_id not in self._states:
+            self._states[user_id] = AgentSSEState()
+        return self._states[user_id]
+
+    def _cleanup_stale(self) -> None:
+        """Remove states with no subscribers that have been idle past TTL."""
+        now = time.time()
+        stale_keys = [
+            k for k, v in self._states.items()
+            if not v.subscribers and (now - v.last_activity) > STALE_STATE_TTL_SECONDS
+        ]
+        for k in stale_keys:
+            del self._states[k]
+            app_logger.debug(f"Cleaned up stale AgentSSE state for user {k}")
 
     async def publish(self, user_id: str, event_type: str, data: dict) -> None:
         """Publish an event to ALL active SSE connections for this user."""
-        state = await self._get_state(user_id)
+        state = self._get_state(user_id)
 
         run_id = data["run_id"]
 
@@ -120,7 +124,8 @@ class AgentSSEChannel:
         """Create multiplexed SSE StreamingResponse for a user."""
 
         async def event_generator():
-            state = await self._get_state(user_id)
+            self._cleanup_stale()
+            state = self._get_state(user_id)
             conn_id, queue = state.add_subscriber()
             app_logger.info(
                 f"AgentSSE connection opened (conn={conn_id}, "

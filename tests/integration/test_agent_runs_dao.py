@@ -21,13 +21,14 @@ class TestAgentRunCreate:
             user_id=test_user.id,
             type="chat",
             model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
 
         assert run.id is not None
         assert run.user_id == test_user.id
         assert run.type == "chat"
         assert run.model == "claude-sonnet-4-6"
-        assert run.status == "queued"
+        assert run.status == "running"
         assert run.session_id is None
         assert run.company_id is None
 
@@ -42,6 +43,7 @@ class TestAgentRunCreate:
             user_id=test_user.id,
             type="chat",
             model="claude-sonnet-4-6",
+            concurrency_limit=5,
             session_id=session.id,
         )
 
@@ -56,6 +58,7 @@ class TestAgentRunCreate:
             user_id=test_user.id,
             type="workflow",
             model="claude-sonnet-4-6",
+            concurrency_limit=5,
             company_id=test_company.id,
             workflow_name="apply_to_jobs",
             workflow_params=params,
@@ -74,7 +77,8 @@ class TestAgentRunGetById:
     async def test_get_by_id(self, test_user):
         """Fetch run by ID for the correct user."""
         created = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
 
         fetched = await agent_runs_dao.get_by_id(created.id, test_user.id)
@@ -95,7 +99,8 @@ class TestAgentRunGetById:
     async def test_get_by_id_wrong_user_returns_none(self, test_user, second_user):
         """Run owned by another user returns None (user isolation)."""
         run = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
 
         result = await agent_runs_dao.get_by_id(run.id, second_user.id)
@@ -107,21 +112,11 @@ class TestAgentRunUpdateStatus:
     """Tests for status transitions."""
 
     @pytest.mark.asyncio
-    async def test_valid_transition_queued_to_running(self, test_user):
-        """Transition from queued to running succeeds."""
-        run = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
-        )
-
-        updated = await agent_runs_dao.update_status(run.id, "running")
-
-        assert updated.status == "running"
-
-    @pytest.mark.asyncio
     async def test_valid_transition_running_to_completed(self, test_user):
         """Transition from running to completed succeeds."""
         run = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
         await agent_runs_dao.update_status(run.id, "running")
 
@@ -133,7 +128,8 @@ class TestAgentRunUpdateStatus:
     async def test_valid_transition_running_to_review_pending(self, test_user):
         """Transition from running to review_pending succeeds."""
         run = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
         await agent_runs_dao.update_status(run.id, "running")
 
@@ -142,38 +138,28 @@ class TestAgentRunUpdateStatus:
         assert updated.status == "review_pending"
 
     @pytest.mark.asyncio
-    async def test_valid_transition_failed_to_queued_retry(self, test_user):
-        """Failed run can be retried (transition to queued)."""
+    async def test_invalid_transition_completed_to_running_raises(self, test_user):
+        """Completed → running is not a valid transition (terminal state)."""
         run = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
-        await agent_runs_dao.update_status(run.id, "running")
+        await agent_runs_dao.update_status(run.id, "completed")
+
+        with pytest.raises(ValidationException):
+            await agent_runs_dao.update_status(run.id, "running")
+
+    @pytest.mark.asyncio
+    async def test_invalid_transition_failed_is_terminal(self, test_user):
+        """Failed is a terminal state — no transitions out."""
+        run = await agent_runs_dao.create(
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
+        )
         await agent_runs_dao.update_status(run.id, "failed")
 
-        updated = await agent_runs_dao.update_status(run.id, "queued")
-
-        assert updated.status == "queued"
-
-    @pytest.mark.asyncio
-    async def test_invalid_transition_raises_validation_exception(self, test_user):
-        """Invalid status transition raises ValidationException."""
-        run = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
-        )
-        # queued → completed is not a valid transition
         with pytest.raises(ValidationException):
-            await agent_runs_dao.update_status(run.id, "completed")
-
-    @pytest.mark.asyncio
-    async def test_invalid_transition_running_to_queued_raises(self, test_user):
-        """Running → queued is not a valid transition."""
-        run = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
-        )
-        await agent_runs_dao.update_status(run.id, "running")
-
-        with pytest.raises(ValidationException):
-            await agent_runs_dao.update_status(run.id, "queued")
+            await agent_runs_dao.update_status(run.id, "running")
 
     @pytest.mark.asyncio
     async def test_update_status_nonexistent_run_raises(self, test_user):
@@ -187,7 +173,8 @@ class TestAgentRunUpdateStatus:
     async def test_update_status_with_extra_fields(self, test_user):
         """Extra fields like error and ma_session_id are persisted."""
         run = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
         await agent_runs_dao.update_status(run.id, "running")
 
@@ -208,7 +195,8 @@ class TestAgentRunUpdateStatus:
     async def test_update_status_with_review_items(self, test_user):
         """review_items JSONB field is persisted correctly."""
         run = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
         await agent_runs_dao.update_status(run.id, "running")
 
@@ -231,7 +219,8 @@ class TestAgentRunCountActive:
     async def test_count_active_includes_running(self, test_user):
         """Running runs are counted as active."""
         run = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
         await agent_runs_dao.update_status(run.id, "running")
 
@@ -243,7 +232,8 @@ class TestAgentRunCountActive:
     async def test_count_active_includes_review_pending(self, test_user):
         """Review_pending runs are counted as active."""
         run = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
         await agent_runs_dao.update_status(run.id, "running")
         await agent_runs_dao.update_status(run.id, "review_pending")
@@ -256,7 +246,8 @@ class TestAgentRunCountActive:
     async def test_count_active_excludes_completed(self, test_user):
         """Completed runs are not counted as active."""
         run = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
         await agent_runs_dao.update_status(run.id, "running")
         await agent_runs_dao.update_status(run.id, "completed")
@@ -276,7 +267,7 @@ class TestAgentRunCountActive:
     async def test_count_active_excludes_other_users(self, test_user, second_user):
         """Active runs from other users are not counted."""
         run = await agent_runs_dao.create(
-            user_id=second_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=second_user.id, type="chat", model="claude-sonnet-4-6", concurrency_limit=5
         )
         await agent_runs_dao.update_status(run.id, "running")
 
@@ -291,8 +282,8 @@ class TestAgentRunListByUser:
     @pytest.mark.asyncio
     async def test_list_by_user_returns_own_runs(self, test_user):
         """List returns only the requesting user's runs."""
-        await agent_runs_dao.create(user_id=test_user.id, type="chat", model="claude-sonnet-4-6")
-        await agent_runs_dao.create(user_id=test_user.id, type="chat", model="claude-sonnet-4-6")
+        await agent_runs_dao.create(user_id=test_user.id, type="chat", model="claude-sonnet-4-6", concurrency_limit=5)
+        await agent_runs_dao.create(user_id=test_user.id, type="chat", model="claude-sonnet-4-6", concurrency_limit=5)
 
         runs = await agent_runs_dao.list_by_user(test_user.id)
 
@@ -303,9 +294,9 @@ class TestAgentRunListByUser:
     @pytest.mark.asyncio
     async def test_list_by_user_excludes_other_users(self, test_user, second_user):
         """Runs from other users are not included."""
-        await agent_runs_dao.create(user_id=test_user.id, type="chat", model="claude-sonnet-4-6")
+        await agent_runs_dao.create(user_id=test_user.id, type="chat", model="claude-sonnet-4-6", concurrency_limit=5)
         await agent_runs_dao.create(
-            user_id=second_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=second_user.id, type="chat", model="claude-sonnet-4-6", concurrency_limit=5
         )
 
         runs = await agent_runs_dao.list_by_user(test_user.id)
@@ -316,27 +307,30 @@ class TestAgentRunListByUser:
     async def test_list_by_user_filter_by_status(self, test_user):
         """Filter by status returns only matching runs."""
         run1 = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
         run2 = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
-        await agent_runs_dao.update_status(run2.id, "running")
         await agent_runs_dao.update_status(run2.id, "completed")
 
-        queued_runs = await agent_runs_dao.list_by_user(test_user.id, status="queued")
+        running_runs = await agent_runs_dao.list_by_user(test_user.id, status="running")
 
-        assert len(queued_runs) == 1
-        assert queued_runs[0].id == run1.id
+        assert len(running_runs) == 1
+        assert running_runs[0].id == run1.id
 
     @pytest.mark.asyncio
     async def test_list_by_user_ordered_desc(self, test_user):
         """Runs are returned newest first."""
         run1 = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
         run2 = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
 
         runs = await agent_runs_dao.list_by_user(test_user.id)
@@ -352,7 +346,8 @@ class TestMarkInterruptedOnStartup:
     async def test_mark_interrupted_running_runs(self, test_user):
         """Running runs are marked as interrupted."""
         run = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
         await agent_runs_dao.update_status(run.id, "running")
 
@@ -366,7 +361,8 @@ class TestMarkInterruptedOnStartup:
     async def test_mark_interrupted_review_pending_runs(self, test_user):
         """Review_pending runs are marked as interrupted."""
         run = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
         await agent_runs_dao.update_status(run.id, "running")
         await agent_runs_dao.update_status(run.id, "review_pending")
@@ -378,11 +374,13 @@ class TestMarkInterruptedOnStartup:
         assert updated.status == "interrupted"
 
     @pytest.mark.asyncio
-    async def test_mark_interrupted_does_not_affect_queued(self, test_user):
-        """Queued runs are not interrupted."""
-        await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+    async def test_mark_interrupted_does_not_affect_completed(self, test_user):
+        """Completed runs are not interrupted."""
+        run = await agent_runs_dao.create(
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
+        await agent_runs_dao.update_status(run.id, "completed")
 
         count = await agent_runs_dao.mark_interrupted_on_startup(test_user.id)
 
@@ -392,10 +390,11 @@ class TestMarkInterruptedOnStartup:
     async def test_mark_interrupted_all_users_when_no_user_id(self, test_user, second_user):
         """When user_id is None, all users' active runs are interrupted."""
         run1 = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
         run2 = await agent_runs_dao.create(
-            user_id=second_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=second_user.id, type="chat", model="claude-sonnet-4-6", concurrency_limit=5
         )
         await agent_runs_dao.update_status(run1.id, "running")
         await agent_runs_dao.update_status(run2.id, "running")
@@ -408,10 +407,11 @@ class TestMarkInterruptedOnStartup:
     async def test_mark_interrupted_only_own_when_user_id_given(self, test_user, second_user):
         """When user_id is given, only that user's runs are affected."""
         run1 = await agent_runs_dao.create(
-            user_id=test_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=test_user.id, type="chat", model="claude-sonnet-4-6",
+            concurrency_limit=5,
         )
         run2 = await agent_runs_dao.create(
-            user_id=second_user.id, type="chat", model="claude-sonnet-4-6"
+            user_id=second_user.id, type="chat", model="claude-sonnet-4-6", concurrency_limit=5
         )
         await agent_runs_dao.update_status(run1.id, "running")
         await agent_runs_dao.update_status(run2.id, "running")

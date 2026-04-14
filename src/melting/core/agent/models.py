@@ -18,21 +18,16 @@ class AgentRunStatus(str, Enum):
     """Agent run lifecycle status.
 
     State transitions:
-    - (new) → queued: All slots full
-    - (new) → running: Slot available
-    - queued → running: Slot freed
-    - queued → cancelled: User cancels
-    - running → review_pending: Agent emits review gate
+    - (new) → running: Created with slot available (atomic check)
+    - running → review_pending: Agent emits review gate (V1b)
     - running → completed: Session idle (final)
     - running → failed: Session error/terminated
     - running → cancelled: User cancels
     - running → interrupted: Server restart
-    - review_pending → running: User submits review
+    - review_pending → running: User submits review (V1b)
     - review_pending → cancelled: User cancels
     - review_pending → interrupted: Server restart
-    - failed → queued: User retries (max 3)
     """
-    QUEUED = "queued"
     RUNNING = "running"
     REVIEW_PENDING = "review_pending"
     COMPLETED = "completed"
@@ -56,10 +51,6 @@ class AgentRunType(str, Enum):
 
 # Valid state transitions (from → set of valid targets)
 _VALID_TRANSITIONS: Dict[AgentRunStatus, set] = {
-    AgentRunStatus.QUEUED: {
-        AgentRunStatus.RUNNING,
-        AgentRunStatus.CANCELLED,
-    },
     AgentRunStatus.RUNNING: {
         AgentRunStatus.RUNNING,  # allows field updates (e.g. ma_session_id) without status change
         AgentRunStatus.REVIEW_PENDING,
@@ -72,9 +63,6 @@ _VALID_TRANSITIONS: Dict[AgentRunStatus, set] = {
         AgentRunStatus.RUNNING,
         AgentRunStatus.CANCELLED,
         AgentRunStatus.INTERRUPTED,
-    },
-    AgentRunStatus.FAILED: {
-        AgentRunStatus.QUEUED,  # retry
     },
 }
 
@@ -143,7 +131,7 @@ class AgentRun(BaseModel):
     company_id: Optional[str] = None
     ma_session_id: Optional[str] = None
     type: str = AgentRunType.CHAT.value
-    status: str = AgentRunStatus.QUEUED.value
+    status: str = AgentRunStatus.RUNNING.value
     workflow_name: Optional[str] = None
     workflow_params: Optional[Dict[str, Any]] = None
     review_items: Optional[List[Dict[str, Any]]] = None

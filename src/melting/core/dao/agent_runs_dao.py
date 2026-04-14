@@ -34,12 +34,16 @@ class AgentRunsDAO(BaseDAO):
         user_id: str,
         type: str,
         model: str,
+        concurrency_limit: int,
         session_id: Optional[str] = None,
         company_id: Optional[str] = None,
         workflow_name: Optional[str] = None,
         workflow_params: Optional[dict] = None,
-    ) -> AgentRun:
-        """Create a new agent run."""
+    ) -> Optional[AgentRun]:
+        """Create a new agent run if under the concurrency limit.
+
+        Returns None if the user already has `concurrency_limit` active runs.
+        """
 
         async def query(conn):
             row = await conn.fetchrow(
@@ -49,7 +53,11 @@ class AgentRunsDAO(BaseDAO):
                     session_id, company_id,
                     workflow_name, workflow_params
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+                SELECT $1, $2, $3, $4, $5, $6, $7::jsonb
+                WHERE (
+                    SELECT COUNT(*) FROM agent_runs
+                    WHERE user_id = $1 AND status IN ('running', 'review_pending')
+                ) < $8
                 RETURNING *
                 """,
                 user_id,
@@ -59,7 +67,10 @@ class AgentRunsDAO(BaseDAO):
                 company_id,
                 workflow_name,
                 json.dumps(workflow_params) if workflow_params is not None else None,
+                concurrency_limit,
             )
+            if row is None:
+                return None
             return AgentRun(**dict(row))
 
         return await self._execute_query(query, "Failed to create agent run")
