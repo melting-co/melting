@@ -77,14 +77,8 @@ class AgentManager:
         user_id: str,
         content: str,
         email: str,
-        model_override: Optional[str] = None,
         page_context: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        """Send a user message and trigger an agent run.
-
-        Validates session, stores user message, checks concurrency limit,
-        creates a run, and launches a background turn.
-        """
         session = await chat_sessions_dao.get_by_id(session_id, user_id)
         if not session:
             raise ResourceNotFoundException(f"Chat session {session_id} not found")
@@ -112,14 +106,8 @@ class AgentManager:
             )
             agent_content = f"[Viewing: {page_type} — {entity_name}] {content}"
 
-        model = model_override if model_override is not None else session.model
-
+        model = session.model
         ma_session_id = session.ma_session_id
-        if ma_session_id and model != session.model:
-            raise ValidationException(
-                f"Cannot change model mid-session. This session uses {session.model}. "
-                "Start a new chat to use a different model."
-            )
 
         await chat_messages_dao.create(
             session_id=session_id,

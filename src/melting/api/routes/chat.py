@@ -24,7 +24,6 @@ class UpdateChatSessionRequest(BaseModel):
 
 class SendMessageRequest(BaseModel):
     content: str
-    model_override: Optional[str] = None
     page_context: Optional[Dict[str, Any]] = None
 
 
@@ -117,7 +116,6 @@ async def send_message(
         user_id=current_user.user_id,
         content=request.content,
         email=current_user.email,
-        model_override=request.model_override,
         page_context=request.page_context,
     )
     return {"status": "success", "data": run}

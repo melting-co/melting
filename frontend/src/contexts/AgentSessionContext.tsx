@@ -84,7 +84,7 @@ interface AgentSessionContextType extends AgentSessionState {
   switchTab: (sessionId: string) => void;
 
   // Chat
-  sendMessage: (sessionId: string, content: string, modelOverride?: string) => Promise<AgentRun>;
+  sendMessage: (sessionId: string, content: string) => Promise<AgentRun>;
   stopSession: (sessionId: string) => void;
 
   // Data loading
@@ -603,9 +603,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
     async (
       sessionId: string,
       content: string,
-      modelOverride?: string
     ): Promise<AgentRun> => {
-      // Optimistically add user message to chat
       const userMessage: ChatMessage = {
         id: `pending-${Date.now()}`,
         session_id: sessionId,
@@ -622,11 +620,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
       };
       dispatch({ type: 'APPEND_MESSAGE', sessionId, message: userMessage });
 
-      // Send to API
       const body: Record<string, unknown> = { content };
-      if (modelOverride) {
-        body.model_override = modelOverride;
-      }
 
       const response = await authenticatedFetch<ApiResponse<AgentRun>>(
         API_ENDPOINTS.CHAT.SEND(sessionId),

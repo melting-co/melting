@@ -32,17 +32,17 @@ export function ChatPanel() {
     async (content: string) => {
       try {
         if (activeTabId) {
-          await sendMessage(activeTabId, content, hasMessages ? undefined : selectedModel);
+          await sendMessage(activeTabId, content);
         } else {
           const session = await createSession(selectedModel);
-          await sendMessage(session.id, content, selectedModel);
+          await sendMessage(session.id, content);
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to send message';
         toast({ title: 'Message failed', description: message, variant: 'error' });
       }
     },
-    [activeTabId, hasMessages, sendMessage, createSession, selectedModel, toast]
+    [activeTabId, sendMessage, createSession, selectedModel, toast]
   );
 
   const handleStop = useCallback(() => {
