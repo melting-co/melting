@@ -130,6 +130,14 @@ async def lifespan(app: FastAPI):
         app_logger.info("Shutting down Melting V2 server...")
         app_logger.info("=" * 80)
 
+        try:
+            from melting.core.agent.agent_manager import agent_manager
+            count = await agent_manager.recover_on_startup()
+            if count and count > 0:
+                app_logger.info(f"Marked {count} active runs as interrupted on shutdown")
+        except Exception as e:
+            app_logger.warning(f"Failed to clean up agent runs on shutdown: {e}")
+
         app_logger.info("Closing database connection pool...")
         await shutdown_database()
         app_logger.info("Database connection pool closed")

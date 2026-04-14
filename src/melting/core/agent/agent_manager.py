@@ -266,11 +266,11 @@ class AgentManager:
         runs = await agent_runs_dao.list_by_user(user_id, status=status, limit=limit)
         return [r.model_dump() for r in runs]
 
-    async def recover_on_startup(self) -> None:
-        """Mark all running/review_pending runs as interrupted on server startup."""
+    async def recover_on_startup(self) -> int:
         count = await agent_runs_dao.mark_interrupted_on_startup()
         if count > 0:
-            app_logger.warning(f"Marked {count} runs as interrupted on startup")
+            app_logger.warning(f"Marked {count} runs as interrupted")
+        return count
 
     async def _get_run_by_id(self, run_id: str) -> AgentRun:
         """Get a run by ID without user scoping. Internal use only (callbacks)."""
