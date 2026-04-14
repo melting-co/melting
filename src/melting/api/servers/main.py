@@ -90,19 +90,21 @@ async def lifespan(app: FastAPI):
             app_logger.info("MCP server initialized")
 
             # Initialize agent system (must run AFTER MCP tools are registered)
+            from melting.core.agent.agent_manager import agent_manager
+
+            await agent_manager.recover_on_startup()
+
             anthropic_api_key = os.getenv("ANTHROPIC_API_KEY")
             if anthropic_api_key:
                 try:
                     import anthropic
 
                     from melting.core.agent import claude_managed_agent_client
-                    from melting.core.agent.agent_manager import agent_manager
 
                     anthropic_client = anthropic.AsyncAnthropic(api_key=anthropic_api_key)
                     agent_manager.set_client(anthropic_client)
 
                     await claude_managed_agent_client.ensure_startup(anthropic_client)
-                    await agent_manager.recover_on_startup()
 
                     app_logger.info("Agent system initialized")
                 except Exception as e:
