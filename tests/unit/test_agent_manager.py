@@ -94,7 +94,6 @@ def mock_deps():
         mock_runs.update_status = AsyncMock()
         mock_runs.count_active = AsyncMock(return_value=0)
         mock_runs.list_by_user = AsyncMock(return_value=[])
-        mock_runs.claim_next_queued = AsyncMock(return_value=None)
         mock_runs.mark_interrupted_on_startup = AsyncMock(return_value=0)
 
         mock_client.create_session = AsyncMock(return_value="ma-session-123")
@@ -257,19 +256,15 @@ async def test_send_message_creates_running_run_when_slot_available(manager, moc
 
 
 @pytest.mark.asyncio
-async def test_send_message_creates_queued_run_when_slots_full(manager, mock_deps):
+async def test_send_message_rejects_when_slots_full(manager, mock_deps):
     session = _make_session()
-    run_queued = _make_run(status="queued")
 
     mock_deps["sessions"].get_by_id.return_value = session
     mock_deps["runs"].list_by_user.return_value = []
     mock_deps["runs"].count_active.return_value = 5
-    mock_deps["runs"].create.return_value = run_queued
 
-    result = await manager.send_message("session-1", "user-1", "hello", "user@example.com")
-
-    assert result["status"] == "queued"
-    mock_deps["client"].create_session.assert_not_awaited()
+    with pytest.raises(ValidationException, match="Maximum concurrent runs reached"):
+        await manager.send_message("session-1", "user-1", "hello", "user@example.com")
 
 
 @pytest.mark.asyncio
@@ -283,20 +278,6 @@ async def test_send_message_double_send_guard_active_run(manager, mock_deps):
     )
 
     with pytest.raises(ValidationException, match="active run"):
-        await manager.send_message("session-1", "user-1", "hello", "user@example.com")
-
-
-@pytest.mark.asyncio
-async def test_send_message_double_send_guard_queued_run(manager, mock_deps):
-    session = _make_session()
-    existing_run = _make_run(status="queued", session_id="session-1")
-
-    mock_deps["sessions"].get_by_id.return_value = session
-    mock_deps["runs"].list_by_user.side_effect = lambda user_id, status=None: (
-        [] if status == "running" else [existing_run]
-    )
-
-    with pytest.raises(ValidationException, match="queued run"):
         await manager.send_message("session-1", "user-1", "hello", "user@example.com")
 
 
@@ -451,7 +432,6 @@ async def test_on_turn_complete_stores_assistant_message(manager, mock_deps):
 
     mock_deps["runs"].get_by_id_internal.return_value = run
     mock_deps["runs"].update_status.return_value = completed_run
-    mock_deps["runs"].claim_next_queued.return_value = None
 
     usage = {"input_tokens": 100, "output_tokens": 50, "cost_cents": 0.5, "tool_call_count": 2}
 
@@ -487,7 +467,6 @@ async def test_on_turn_complete_updates_run_to_completed(manager, mock_deps):
 
     mock_deps["runs"].get_by_id_internal.return_value = run
     mock_deps["runs"].update_status.return_value = completed_run
-    mock_deps["runs"].claim_next_queued.return_value = None
 
     usage = {"input_tokens": 100, "output_tokens": 50, "cost_cents": 0.5, "tool_call_count": 2}
 
@@ -500,26 +479,6 @@ async def test_on_turn_complete_updates_run_to_completed(manager, mock_deps):
     assert update_call.kwargs["tool_call_count"] == 2
 
 
-@pytest.mark.asyncio
-async def test_on_turn_complete_calls_check_queue(manager, mock_deps):
-    run = _make_run(
-        status="running",
-        user_id="user-1",
-        session_id="session-1",
-        started_at=None,
-    )
-    completed_run = _make_run(status="completed")
-
-    mock_deps["runs"].get_by_id_internal.return_value = run
-    mock_deps["runs"].update_status.return_value = completed_run
-    mock_deps["runs"].claim_next_queued.return_value = None
-
-    usage = {"input_tokens": 10, "output_tokens": 5, "cost_cents": 0.1, "tool_call_count": 0}
-
-    await manager._on_turn_complete("run-1", "done", [], [], usage)
-
-    mock_deps["runs"].claim_next_queued.assert_awaited_once_with("user-1", 5)
-
 
 @pytest.mark.asyncio
 async def test_on_run_error_updates_run_to_failed(manager, mock_deps):
@@ -528,27 +487,12 @@ async def test_on_run_error_updates_run_to_failed(manager, mock_deps):
 
     mock_deps["runs"].get_by_id_internal.return_value = run
     mock_deps["runs"].update_status.return_value = failed_run
-    mock_deps["runs"].claim_next_queued.return_value = None
 
     await manager._on_run_error("run-1", "Connection timeout")
 
     update_call = mock_deps["runs"].update_status.call_args
     assert update_call.args[1] == "failed"
     assert update_call.kwargs["error"] == "Connection timeout"
-
-
-@pytest.mark.asyncio
-async def test_on_run_error_calls_check_queue(manager, mock_deps):
-    run = _make_run(status="running", user_id="user-1", session_id="session-1")
-    failed_run = _make_run(status="failed")
-
-    mock_deps["runs"].get_by_id_internal.return_value = run
-    mock_deps["runs"].update_status.return_value = failed_run
-    mock_deps["runs"].claim_next_queued.return_value = None
-
-    await manager._on_run_error("run-1", "error message")
-
-    mock_deps["runs"].claim_next_queued.assert_awaited_once_with("user-1", 5)
 
 
 @pytest.mark.asyncio
@@ -566,7 +510,6 @@ async def test_cancel_run_sends_interrupt_when_running(manager, mock_deps):
 
     mock_deps["runs"].get_by_id.return_value = run
     mock_deps["runs"].update_status.return_value = cancelled_run
-    mock_deps["runs"].claim_next_queued.return_value = None
 
     await manager.cancel_run("run-1", "user-1")
 
@@ -583,7 +526,6 @@ async def test_cancel_run_does_not_send_interrupt_when_queued(manager, mock_deps
 
     mock_deps["runs"].get_by_id.return_value = run
     mock_deps["runs"].update_status.return_value = cancelled_run
-    mock_deps["runs"].claim_next_queued.return_value = None
 
     await manager.cancel_run("run-1", "user-1")
 
@@ -597,7 +539,6 @@ async def test_cancel_run_updates_status_to_cancelled(manager, mock_deps):
 
     mock_deps["runs"].get_by_id.return_value = run
     mock_deps["runs"].update_status.return_value = cancelled_run
-    mock_deps["runs"].claim_next_queued.return_value = None
 
     result = await manager.cancel_run("run-1", "user-1")
 
@@ -623,38 +564,3 @@ async def test_recover_on_startup_no_runs_to_recover(manager, mock_deps):
     mock_deps["runs"].mark_interrupted_on_startup.assert_awaited_once_with()
 
 
-@pytest.mark.asyncio
-async def test_check_queue_does_nothing_when_no_queued_runs(manager, mock_deps):
-    mock_deps["runs"].claim_next_queued.return_value = None
-
-    await manager._check_queue("user-1")
-
-    mock_deps["client"].create_session.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_check_queue_starts_claimed_run(manager, mock_deps):
-    claimed = _make_run(
-        id="run-2",
-        status="running",
-        user_id="user-1",
-        session_id="session-1",
-        type="chat",
-        model="claude-sonnet-4-6",
-    )
-    user_msg = _make_message(role="user", content="Pick up where we left off")
-
-    mock_deps["runs"].claim_next_queued.return_value = claimed
-    mock_deps["messages"].list_by_session.return_value = [user_msg]
-    mock_deps["runs"].update_status.return_value = claimed
-
-    with patch("melting.core.agent.agent_manager.asyncio.create_task") as mock_task:
-        with patch("melting.core.dao.users_dao.users_dao") as mock_users_dao:
-            mock_user = MagicMock(email="user@example.com")
-            mock_users_dao.get_by_id = AsyncMock(return_value=mock_user)
-
-            await manager._check_queue("user-1")
-
-    mock_deps["client"].create_session.assert_awaited_once()
-    mock_deps["runs"].update_status.assert_awaited_once()
-    mock_task.assert_called_once()

@@ -146,40 +146,6 @@ class AgentRunsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to count active agent runs")
 
-    async def claim_next_queued(
-        self, user_id: str, concurrency_limit: int = 5
-    ) -> Optional[AgentRun]:
-        """Atomically claim the next queued run if under concurrency limit.
-
-        Uses CTE to count active runs and claim next queued run in a single
-        atomic statement with SKIP LOCKED to prevent double-claiming.
-        """
-
-        async def query(conn):
-            row = await conn.fetchrow(
-                """
-                WITH active_count AS (
-                    SELECT COUNT(*) AS cnt FROM agent_runs
-                    WHERE user_id = $1 AND status IN ('running', 'review_pending')
-                ),
-                next_queued AS (
-                    SELECT id FROM agent_runs
-                    WHERE user_id = $1 AND status = 'queued'
-                    ORDER BY created_at LIMIT 1
-                    FOR UPDATE SKIP LOCKED
-                )
-                UPDATE agent_runs SET status = 'running', started_at = NOW()
-                WHERE id = (SELECT id FROM next_queued)
-                  AND (SELECT cnt FROM active_count) < $2
-                RETURNING *
-                """,
-                user_id,
-                concurrency_limit,
-            )
-            return AgentRun(**dict(row)) if row else None
-
-        return await self._execute_query(query, "Failed to claim next queued agent run")
-
     async def list_by_user(
         self,
         user_id: str,

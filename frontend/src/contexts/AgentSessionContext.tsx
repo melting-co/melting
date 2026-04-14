@@ -45,7 +45,6 @@ interface Tab {
   id: string;          // Same as session_id
   title: string;
   isRunning: boolean;
-  isQueued: boolean;
 }
 
 interface AgentSessionState {
@@ -141,7 +140,7 @@ function sessionReducer(state: AgentSessionState, action: Action): AgentSessionS
         ...state,
         tabs: [
           ...state.tabs,
-          { id: action.sessionId, title: action.title, isRunning: false, isQueued: false },
+          { id: action.sessionId, title: action.title, isRunning: false },
         ],
         activeTabId: action.sessionId,
       };
