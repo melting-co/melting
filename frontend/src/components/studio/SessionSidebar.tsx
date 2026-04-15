@@ -6,9 +6,10 @@
  * and show a preview snippet from the last assistant message.
  */
 
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { PanelLeftClose, PanelLeftOpen, Plus, Loader2, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ModelToggle } from './chat/ModelToggle';
 import { useAgentSession } from '@/contexts/AgentSessionContext';
 import { cn } from '@/lib/utils';
 import type { ChatSession } from '@/types';
@@ -33,9 +34,31 @@ export function SessionSidebar({ collapsed, onToggle }: SessionSidebarProps) {
     await loadSession(session.id);
   };
 
-  const handleNewChat = async () => {
-    await createSession();
+  const [showModelPicker, setShowModelPicker] = useState(false);
+  const [pendingModel, setPendingModel] = useState('claude-sonnet-4-6');
+  const pickerRef = useRef<HTMLDivElement>(null);
+
+  const handleNewClick = () => {
+    setShowModelPicker(true);
+    setPendingModel('claude-sonnet-4-6');
   };
+
+  const handleCreateWithModel = async () => {
+    setShowModelPicker(false);
+    await createSession(pendingModel);
+  };
+
+  // Close picker on click outside
+  useEffect(() => {
+    if (!showModelPicker) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        setShowModelPicker(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [showModelPicker]);
 
   // Build a set of running session IDs for status indicators
   const runningIds = new Set(tabs.filter((t) => t.isRunning).map((t) => t.id));
@@ -59,7 +82,7 @@ export function SessionSidebar({ collapsed, onToggle }: SessionSidebarProps) {
           type="button"
           variant="ghost"
           size="sm"
-          onClick={handleNewChat}
+          onClick={handleNewClick}
           className="h-8 w-8 p-0 text-muted-foreground"
           title="New chat"
         >
@@ -90,13 +113,31 @@ export function SessionSidebar({ collapsed, onToggle }: SessionSidebarProps) {
           type="button"
           variant="ghost"
           size="sm"
-          onClick={handleNewChat}
+          onClick={handleNewClick}
           className="h-7 gap-1 px-2 text-xs text-accent"
         >
           <Plus className="h-3.5 w-3.5" />
           New
         </Button>
       </div>
+
+      {/* Model picker — shown after clicking New */}
+      {showModelPicker && (
+        <div
+          ref={pickerRef}
+          className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5"
+        >
+          <ModelToggle value={pendingModel} onChange={setPendingModel} />
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleCreateWithModel}
+            className="h-7 px-3 text-xs"
+          >
+            Start
+          </Button>
+        </div>
+      )}
 
       {/* Session list */}
       <div className="flex-1 overflow-y-auto py-1">

@@ -4,7 +4,6 @@ import { useAgentSession } from '@/contexts/AgentSessionContext';
 import { ChatBarCollapsed } from './ChatBarCollapsed';
 import { ChatBarExpanded } from './ChatBarExpanded';
 import { ChatInput } from './ChatInput';
-import { ModelToggle } from './ModelToggle';
 import { cn } from '@/lib/utils';
 
 interface ChatBarProps {
@@ -13,7 +12,6 @@ interface ChatBarProps {
 
 export function ChatBar({ className }: ChatBarProps) {
   const [isExpanded, setIsExpanded] = useState(false);
-  const [selectedModel, setSelectedModel] = useState<string>('claude-sonnet-4-6');
   const { activeTabId, tabs, sendMessage } = useAgentSession();
   const barRef = useRef<HTMLDivElement>(null);
 
@@ -50,22 +48,17 @@ export function ChatBar({ className }: ChatBarProps) {
   const handleSend = useCallback(
     (content: string) => {
       if (!activeTabId) return;
-      sendMessage(activeTabId, content, selectedModel);
+      sendMessage(activeTabId, content);
     },
-    [activeTabId, sendMessage, selectedModel]
+    [activeTabId, sendMessage]
   );
 
   const chatInput = (
-    <div className="flex items-end gap-2">
-      <div className="flex-1">
-        <ChatInput
-          onSend={handleSend}
-          disabled={isRunning || !activeTabId}
-          placeholder={activeTabId ? 'Message the agent...' : 'Open a session to chat'}
-        />
-      </div>
-      <ModelToggle value={selectedModel} onChange={setSelectedModel} />
-    </div>
+    <ChatInput
+      onSend={handleSend}
+      disabled={isRunning || !activeTabId}
+      placeholder={activeTabId ? 'Message the agent...' : 'Open a session to chat'}
+    />
   );
 
   return (
