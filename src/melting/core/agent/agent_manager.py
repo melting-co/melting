@@ -198,7 +198,14 @@ class AgentManager:
         )
 
         if run.status in _TERMINAL_STATUSES:
-            app_logger.info(f"Run {run_id} already {run.status}, skipping completion update")
+            app_logger.info(f"Run {run_id} already {run.status}, writing tokens only")
+            await agent_runs_dao.update_tokens(
+                run_id,
+                total_input_tokens=run.total_input_tokens + usage["input_tokens"],
+                total_output_tokens=run.total_output_tokens + usage["output_tokens"],
+                total_cost_cents=Decimal(str(run.total_cost_cents)) + Decimal(str(usage["cost_cents"])),
+                tool_call_count=run.tool_call_count + usage["tool_call_count"],
+            )
             return
 
         now = datetime.now(timezone.utc)

@@ -142,6 +142,34 @@ class AgentRunsDAO(BaseDAO):
 
         return await self._execute_query(do_update, "Failed to update agent run status")
 
+    async def update_tokens(
+        self, run_id: str, total_input_tokens: int, total_output_tokens: int,
+        total_cost_cents, tool_call_count: int,
+    ) -> AgentRun:
+        """Update token totals on a run without changing status. Used for cancelled runs."""
+
+        async def do_update(conn):
+            row = await conn.fetchrow(
+                """
+                UPDATE agent_runs SET
+                    total_input_tokens = $2,
+                    total_output_tokens = $3,
+                    total_cost_cents = $4,
+                    tool_call_count = $5,
+                    updated_at = NOW()
+                WHERE id = $1
+                RETURNING *
+                """,
+                run_id,
+                total_input_tokens,
+                total_output_tokens,
+                total_cost_cents,
+                tool_call_count,
+            )
+            return AgentRun(**dict(row))
+
+        return await self._execute_query(do_update, "Failed to update agent run tokens")
+
     async def count_active(self, user_id: str) -> int:
         """Count running + review_pending runs for user."""
 

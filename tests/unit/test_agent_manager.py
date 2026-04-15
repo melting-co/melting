@@ -96,6 +96,7 @@ def mock_deps():
         mock_runs.count_active = AsyncMock(return_value=0)
         mock_runs.list_by_user = AsyncMock(return_value=[])
         mock_runs.mark_interrupted_on_startup = AsyncMock(return_value=0)
+        mock_runs.update_tokens = AsyncMock()
 
         mock_client.create_session = AsyncMock(return_value="ma-session-123")
         mock_client.send_interrupt = AsyncMock()
@@ -483,6 +484,41 @@ async def test_on_turn_complete_updates_run_to_completed(manager, mock_deps):
     assert update_call.kwargs["total_output_tokens"] == 50
     assert update_call.kwargs["tool_call_count"] == 2
 
+
+
+@pytest.mark.asyncio
+async def test_on_turn_complete_writes_tokens_when_cancelled(manager, mock_deps):
+    run = _make_run(
+        status="cancelled",
+        session_id="session-1",
+        model="claude-sonnet-4-6",
+        total_input_tokens=50,
+        total_output_tokens=20,
+        total_cost_cents=Decimal("0.2"),
+        tool_call_count=1,
+        started_at=datetime(2025, 1, 1, 10, 0, 0, tzinfo=timezone.utc),
+    )
+    updated_run = _make_run(status="cancelled")
+
+    mock_deps["runs"].get_by_id_internal.return_value = run
+    mock_deps["runs"].update_tokens.return_value = updated_run
+
+    usage = {"input_tokens": 100, "output_tokens": 50, "cost_cents": 0.5, "tool_call_count": 2}
+
+    await manager._on_turn_complete("run-1", "partial response", [], [], usage)
+
+    # Message is always stored
+    mock_deps["messages"].create.assert_awaited_once()
+
+    # Tokens written via update_tokens, not update_status
+    mock_deps["runs"].update_tokens.assert_awaited_once()
+    token_call = mock_deps["runs"].update_tokens.call_args
+    assert token_call.kwargs["total_input_tokens"] == 150  # 50 existing + 100 new
+    assert token_call.kwargs["total_output_tokens"] == 70   # 20 existing + 50 new
+    assert token_call.kwargs["tool_call_count"] == 3         # 1 existing + 2 new
+
+    # Status should NOT be changed to completed
+    mock_deps["runs"].update_status.assert_not_awaited()
 
 
 @pytest.mark.asyncio
