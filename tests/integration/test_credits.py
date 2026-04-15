@@ -3,10 +3,12 @@ Tests for credit balance tracking — DAO, manager, and route layers.
 
 Covers:
 - users_dao: get_credit_balance, get_credit_summary, deduct_credits, set_credit_balance
+- platform_credits_dao: get_balance, set_balance, deduct
 - agent_runs_dao: get_total_cost_for_user, get_spend_for_user
 - admin_dao: get_agent_spend_summary
 - user_manager: get_credits
-- admin_manager: get_agent_spend_summary, get_user_agent_spend, set_user_credit_balance
+- admin_manager: get_agent_spend_summary, get_user_agent_spend, set_user_credit_balance,
+                 get_global_credits, set_global_credits
 """
 
 import pytest
@@ -15,6 +17,7 @@ from decimal import Decimal
 from melting.core.dao.users_dao import users_dao
 from melting.core.dao.agent_runs_dao import agent_runs_dao
 from melting.core.dao.admin_dao import admin_dao
+from melting.core.dao.platform_credits_dao import platform_credits_dao
 from melting.core.auth.auth_utils import generate_password_hash
 from melting.core.exceptions import ValidationException
 
@@ -296,3 +299,91 @@ class TestAdminManagerCredits:
                 balance_cents=100,
                 admin_user_id=test_user.id,
             )
+
+
+class TestPlatformCreditsDao:
+    """Tests for the platform_credits single-row table DAO."""
+
+    @pytest.mark.integration
+    @pytest.mark.asyncio
+    async def test_get_balance_default(self, clean_database):
+        """Default balance is zero after reset."""
+        result = await platform_credits_dao.get_balance()
+        assert result["balance_cents"] == 0
+        assert result["initial_balance_cents"] == 0
+
+    @pytest.mark.integration
+    @pytest.mark.asyncio
+    async def test_set_balance(self, clean_database):
+        """Set balance updates both balance and initial_balance."""
+        result = await platform_credits_dao.set_balance(5000)
+        assert result["balance_cents"] == 5000
+        assert result["initial_balance_cents"] == 5000
+
+    @pytest.mark.integration
+    @pytest.mark.asyncio
+    async def test_deduct(self, clean_database):
+        """Deduct reduces balance and returns new value with initial."""
+        await platform_credits_dao.set_balance(5000)
+        result = await platform_credits_dao.deduct(200)
+        assert result["balance_cents"] == 4800
+        assert result["initial_balance_cents"] == 5000
+
+    @pytest.mark.integration
+    @pytest.mark.asyncio
+    async def test_deduct_allows_negative(self, clean_database):
+        """Deduction can push balance below zero."""
+        await platform_credits_dao.set_balance(100)
+        result = await platform_credits_dao.deduct(500)
+        assert result["balance_cents"] == -400
+
+    @pytest.mark.integration
+    @pytest.mark.asyncio
+    async def test_get_balance_after_operations(self, clean_database):
+        """Balance reflects set + deduct operations."""
+        await platform_credits_dao.set_balance(10000)
+        await platform_credits_dao.deduct(300)
+        result = await platform_credits_dao.get_balance()
+        assert result["balance_cents"] == 9700
+        assert result["initial_balance_cents"] == 10000
+
+
+class TestAdminManagerGlobalCredits:
+    """Tests for admin_manager global credit operations."""
+
+    @pytest.mark.integration
+    @pytest.mark.asyncio
+    async def test_get_global_credits_default(self, clean_database):
+        """Returns zero balance with zero percent used."""
+        from melting.core.admin_manager import admin_manager
+
+        result = await admin_manager.get_global_credits()
+        assert result["balance_cents"] == 0
+        assert result["initial_balance_cents"] == 0
+        assert result["spent_cents"] == 0
+        assert result["percent_used"] == 0.0
+
+    @pytest.mark.integration
+    @pytest.mark.asyncio
+    async def test_set_global_credits(self, clean_database):
+        """Sets balance and returns updated values."""
+        from melting.core.admin_manager import admin_manager
+
+        result = await admin_manager.set_global_credits(10000)
+        assert result["balance_cents"] == 10000
+        assert result["initial_balance_cents"] == 10000
+
+    @pytest.mark.integration
+    @pytest.mark.asyncio
+    async def test_global_credits_spend_tracking(self, clean_database):
+        """Spent and percent_used reflect deductions."""
+        from melting.core.admin_manager import admin_manager
+
+        await admin_manager.set_global_credits(10000)
+        await platform_credits_dao.deduct(2500)
+
+        result = await admin_manager.get_global_credits()
+        assert result["balance_cents"] == 7500
+        assert result["initial_balance_cents"] == 10000
+        assert result["spent_cents"] == 2500
+        assert result["percent_used"] == 25.0

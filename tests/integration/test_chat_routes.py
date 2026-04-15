@@ -67,13 +67,13 @@ class TestCreateSession:
 
         response = await client.post(
             "/api/chat/sessions",
-            json={"model": "claude-opus-4-5"},
+            json={"model": "claude-sonnet-4-6"},
             headers={"Authorization": f"Bearer {token}"},
         )
 
         assert response.status_code == 201
         data = response.json()
-        assert data["data"]["model"] == "claude-opus-4-5"
+        assert data["data"]["model"] == "claude-sonnet-4-6"
 
     @pytest.mark.asyncio
     async def test_requires_auth(self, client):
@@ -312,12 +312,18 @@ class TestSendMessage:
         session_id = create_resp.json()["data"]["id"]
 
         with patch(
+            "melting.core.agent.agent_manager._anthropic_client", new="fake-client",
+        ), patch(
             "melting.core.agent.claude_managed_agent_client.create_session",
             new_callable=AsyncMock,
             return_value="ma-session-123",
         ), patch(
-            "melting.core.agent.claude_managed_agent_client.run_turn",
+            "melting.core.agent.agent_stream.run_turn",
             new_callable=AsyncMock,
+        ), patch(
+            "melting.core.dao.platform_credits_dao.platform_credits_dao.get_balance",
+            new_callable=AsyncMock,
+            return_value={"balance_cents": 10000},
         ):
             response = await client.post(
                 f"/api/chat/sessions/{session_id}/messages",
@@ -335,11 +341,13 @@ class TestSendMessage:
         token = _make_jwt(test_user.id, test_user.email)
 
         with patch(
+            "melting.core.agent.agent_manager._anthropic_client", new="fake-client",
+        ), patch(
             "melting.core.agent.claude_managed_agent_client.create_session",
             new_callable=AsyncMock,
             return_value="ma-session-123",
         ), patch(
-            "melting.core.agent.claude_managed_agent_client.run_turn",
+            "melting.core.agent.agent_stream.run_turn",
             new_callable=AsyncMock,
         ):
             response = await client.post(

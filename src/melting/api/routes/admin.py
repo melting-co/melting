@@ -66,6 +66,10 @@ class SetCreditsRequest(BaseModel):
     balance_cents: int = Field(ge=0, le=100_000)
 
 
+class SetGlobalCreditsRequest(BaseModel):
+    balance_cents: int = Field(ge=0, le=10_000_000)
+
+
 class ExtensionStatusRequest(BaseModel):
     is_active: bool
     version: Optional[str] = None
@@ -419,6 +423,27 @@ async def set_user_credits(
         admin_user_id=admin_user.user_id,
     )
     return {"status": "success", "data": result}
+
+
+@router.get("/credits/platform")
+@handle_exceptions
+async def get_global_credits(
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Get global platform credit balance (admin only)."""
+    data = await admin_manager.get_global_credits()
+    return {"status": "success", "data": data}
+
+
+@router.patch("/credits/platform")
+@handle_exceptions
+async def set_global_credits(
+    request: SetGlobalCreditsRequest,
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Set global platform credit balance (admin only)."""
+    data = await admin_manager.set_global_credits(request.balance_cents)
+    return {"status": "success", "data": data}
 
 
 @router.get("/gmail-test-requests")

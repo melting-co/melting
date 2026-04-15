@@ -10,6 +10,7 @@ from melting.core.agent.models import AgentRun, AgentRunStatus
 from melting.core.dao.agent_runs_dao import agent_runs_dao
 from melting.core.dao.chat_messages_dao import chat_messages_dao
 from melting.core.dao.chat_sessions_dao import chat_sessions_dao
+from melting.core.dao.platform_credits_dao import platform_credits_dao
 from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.usage_tracking.anthropic_usage_tracker import anthropic_usage_tracker
@@ -17,6 +18,8 @@ from melting.infra.agent_sse import agent_sse_channel
 from melting.infra.logging import app_logger
 
 CONCURRENCY_LIMIT = 5
+_USER_CREDIT_WARNING_CENTS = 100
+_GLOBAL_CREDIT_WARNING_PERCENT = 10
 _TERMINAL_STATUSES = {AgentRunStatus.CANCELLED.value, AgentRunStatus.COMPLETED.value, AgentRunStatus.FAILED.value}
 
 _anthropic_client: Any = None
@@ -86,11 +89,17 @@ class AgentManager:
         if _anthropic_client is None:
             raise ValidationException("Agent system is not available")
 
-        session = await chat_sessions_dao.get_by_id(session_id, user_id)
+        # Parallel pre-run validation (4 reads → 1 round-trip)
+        session, active_runs, user, global_credits = await asyncio.gather(
+            chat_sessions_dao.get_by_id(session_id, user_id),
+            agent_runs_dao.list_by_user(user_id, status="running"),
+            users_dao.get_by_id(user_id),
+            platform_credits_dao.get_balance(),
+        )
+
         if not session:
             raise ResourceNotFoundException(f"Chat session {session_id} not found")
 
-        active_runs = await agent_runs_dao.list_by_user(user_id, status="running")
         for run in active_runs:
             if run.session_id == session_id:
                 app_logger.warning(
@@ -99,11 +108,11 @@ class AgentManager:
                 )
                 raise ValidationException("Session already has an active run")
 
-        await anthropic_usage_tracker.check_quota_available(units_needed=0, user_id=user_id)
-
-        user = await users_dao.get_by_id(user_id)
         if user and not user.is_admin and user.credit_balance_cents <= 0:
             raise ValidationException("Your credit balance is exhausted. Contact admin to add credits.")
+
+        if global_credits["balance_cents"] <= 0:
+            raise ValidationException("Platform credits exhausted. Contact admin.")
 
         model = session.model
         ma_session_id = session.ma_session_id
@@ -208,7 +217,24 @@ class AgentManager:
             )
             cost_cents = usage["cost_cents"]
             if cost_cents > 0:
-                await users_dao.deduct_credits(run.user_id, int(round(cost_cents)))
+                rounded = int(round(cost_cents))
+                await asyncio.gather(
+                    anthropic_usage_tracker.track_usage(
+                        operation_type="agent_turn",
+                        units_used=rounded,
+                        user_id=run.user_id,
+                        resource_type="agent_run",
+                        resource_id=run_id,
+                        metadata={
+                            "model": run.model,
+                            "input_tokens": usage["input_tokens"],
+                            "output_tokens": usage["output_tokens"],
+                            "terminal_status": run.status,
+                        },
+                    ),
+                    users_dao.deduct_credits(run.user_id, rounded),
+                    platform_credits_dao.deduct(rounded),
+                )
             return
 
         now = datetime.now(timezone.utc)
@@ -227,27 +253,41 @@ class AgentManager:
             session_hours=session_hours,
         )
 
-        # Record cost to api_usage for budget tracking
         cost_cents = usage["cost_cents"]
         if cost_cents > 0:
-            await anthropic_usage_tracker.track_usage(
-                operation_type="agent_turn",
-                units_used=int(round(cost_cents)),
-                user_id=run.user_id,
-                resource_type="agent_run",
-                resource_id=run_id,
-                metadata={
-                    "model": run.model,
-                    "input_tokens": usage["input_tokens"],
-                    "output_tokens": usage["output_tokens"],
-                },
+            rounded_cost = int(round(cost_cents))
+
+            # Parallel: analytics write + both credit deductions (3 writes → 1 round-trip)
+            _, new_user_balance, global_result = await asyncio.gather(
+                anthropic_usage_tracker.track_usage(
+                    operation_type="agent_turn",
+                    units_used=rounded_cost,
+                    user_id=run.user_id,
+                    resource_type="agent_run",
+                    resource_id=run_id,
+                    metadata={
+                        "model": run.model,
+                        "input_tokens": usage["input_tokens"],
+                        "output_tokens": usage["output_tokens"],
+                    },
+                ),
+                users_dao.deduct_credits(run.user_id, rounded_cost),
+                platform_credits_dao.deduct(rounded_cost),
             )
 
-            await users_dao.deduct_credits(run.user_id, int(round(cost_cents)))
+            if new_user_balance <= _USER_CREDIT_WARNING_CENTS:
+                await agent_sse_channel.publish(run.user_id, "budget_warning", {
+                    "run_id": run_id,
+                    "credit_balance_cents": new_user_balance,
+                    "message": f"Low credit balance: ${new_user_balance / 100:.2f} remaining.",
+                })
 
-            warning = await anthropic_usage_tracker.check_soft_warning(run.user_id, run_id)
-            if warning:
-                await agent_sse_channel.publish(run.user_id, "budget_warning", warning)
+            initial = global_result["initial_balance_cents"]
+            balance = global_result["balance_cents"]
+            if initial > 0 and balance <= initial * _GLOBAL_CREDIT_WARNING_PERCENT / 100:
+                app_logger.warning(
+                    f"Global platform credits low: {balance}/{initial} cents remaining"
+                )
 
         tools_used = ", ".join(tc["name"] for tc in tool_calls) if tool_calls else "none"
         response_preview = content[:150] if content else "(no text)"
@@ -283,7 +323,7 @@ class AgentManager:
 
         was_running = run.status == AgentRunStatus.RUNNING.value
         agent_stream.mark_run_cancelled(run_id)
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         loop.call_later(300, agent_stream.discard_cancelled_run, run_id)
         run = await agent_runs_dao.update_status(run_id, AgentRunStatus.CANCELLED.value)
         app_logger.info(f"Run {run_id} cancelled")

@@ -1,6 +1,7 @@
 -- Migration: v2.16.0 to v2.17.0
 -- Description: Add agent chat tables (chat_sessions, chat_messages, agent_runs)
 --              Add credit_balance_cents to users for AI Studio spend tracking
+--              Add platform_credits table for global credit balance tracking
 -- Date: 2026-04-12
 
 -- credit_balance_cents: every user gets $5.00 (500 cents) on creation.
@@ -84,3 +85,15 @@ CREATE TABLE chat_messages (
 
 CREATE INDEX idx_chat_messages_session ON chat_messages(session_id, created_at);
 CREATE INDEX idx_chat_messages_run ON chat_messages(agent_run_id);
+
+-- platform_credits: single-row table for global credit balance
+CREATE TABLE IF NOT EXISTS platform_credits (
+    id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    balance_cents INTEGER NOT NULL DEFAULT 0,
+    initial_balance_cents INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO platform_credits (id, balance_cents, initial_balance_cents)
+VALUES (1, 0, 0)
+ON CONFLICT (id) DO NOTHING;

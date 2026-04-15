@@ -613,6 +613,37 @@ Questions? Reply to this email.
 
         app_logger.info(f"Sent Gmail approval email to {to_email}")
 
+    async def get_global_credits(self) -> dict:
+        """Get global platform credit balance and spend info."""
+
+        from melting.core.dao.platform_credits_dao import platform_credits_dao
+
+        credits = await platform_credits_dao.get_balance()
+        initial = credits["initial_balance_cents"]
+        balance = credits["balance_cents"]
+        spent = initial - balance if initial > 0 else 0
+        percent_used = round(spent / initial * 100, 1) if initial > 0 else 0.0
+
+        return {
+            "balance_cents": balance,
+            "initial_balance_cents": initial,
+            "spent_cents": spent,
+            "percent_used": percent_used,
+            "updated_at": credits["updated_at"].isoformat() if credits["updated_at"] else None,
+        }
+
+    async def set_global_credits(self, balance_cents: int) -> dict:
+        """Set global platform credit balance (admin top-up)."""
+        from melting.core.dao.platform_credits_dao import platform_credits_dao
+
+        result = await platform_credits_dao.set_balance(balance_cents)
+        app_logger.info(f"Global platform credits set to {balance_cents} cents")
+        return {
+            "balance_cents": result["balance_cents"],
+            "initial_balance_cents": result["initial_balance_cents"],
+            "updated_at": result["updated_at"].isoformat() if result["updated_at"] else None,
+        }
+
     async def get_agent_spend_summary(self) -> list:
         """Get per-user agent spend summary."""
         return await admin_dao.get_agent_spend_summary()

@@ -6,6 +6,7 @@ from typing import Any
 
 from anthropic.lib import files_from_dir
 
+from melting.core.exceptions import SystemOperationException
 from melting.infra.logging import app_logger
 from melting.mcp_server.app import mcp
 
@@ -156,8 +157,7 @@ async def _sync_skills(client: Any) -> list[dict]:
                 "version": "latest",
             })
         except Exception as e:
-            app_logger.warning(f"Failed to sync skill {name}: {e}")
-            continue
+            raise SystemOperationException(f"Failed to sync skill {name}: {e}") from e
 
     app_logger.info(f"Synced {len(skills)} skills")
     return skills

@@ -3,7 +3,6 @@
 from typing import Any, Dict, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import JSONResponse, StreamingResponse
 
 from melting.api.response_handler import handle_exceptions
 from melting.core.agent.agent_manager import agent_manager
@@ -48,6 +47,6 @@ async def cancel_run(
 async def agent_stream(  # noqa: handle_exceptions — SSE stream returns StreamingResponse, not JSON
     request: Request,
     current_user: RequestContext = Depends(get_current_user),
-) -> StreamingResponse | JSONResponse:
+):
     """Multiplexed SSE stream for agent events."""
     return agent_sse_channel.create_response(current_user.user_id, request)

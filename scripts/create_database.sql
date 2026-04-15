@@ -6,7 +6,7 @@
 -- Last Updated: 2026-04-12
 --
 -- Version History:
--- v2.17.0 - Add agent chat tables (chat_sessions, chat_messages, agent_runs)
+-- v2.17.0 - Add agent chat tables, credit_balance_cents, platform_credits
 -- v2.13.0 - Create interviews table for first-class interview tracking
 -- v2.12.0 - Rename gmail_* columns to external_* for multi-channel support, drop gmail_thread_ids
 -- v2.11.0 - Add alternative_sources column for fallback career page URLs
@@ -1270,6 +1270,23 @@ CREATE TABLE chat_messages (
 
 CREATE INDEX idx_chat_messages_session ON chat_messages(session_id, created_at);
 CREATE INDEX idx_chat_messages_run ON chat_messages(agent_run_id);
+
+-- ============================================
+-- PLATFORM CREDITS
+-- ============================================
+
+-- Single-row table storing the platform-wide credit balance.
+-- Mirrors the actual Anthropic API account balance. Admin sets it manually.
+CREATE TABLE platform_credits (
+    id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    balance_cents INTEGER NOT NULL DEFAULT 0,
+    initial_balance_cents INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO platform_credits (id, balance_cents, initial_balance_cents)
+VALUES (1, 0, 0)
+ON CONFLICT (id) DO NOTHING;
 
 -- ============================================
 -- SCHEMA VERSION REGISTRATION

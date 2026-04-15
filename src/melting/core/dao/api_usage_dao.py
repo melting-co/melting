@@ -733,8 +733,8 @@ class ApiUsageDAO(BaseDAO):
                 FROM api_usage
                 WHERE user_id = $1::uuid
                   AND service_type = $2
-                  AND created_at >= NOW() - ($3 || ' days')::interval
-            """, user_id, service_type, str(days))
+                  AND created_at >= NOW() - ($3 * INTERVAL '1 day')
+            """, user_id, service_type, days)
 
             return {
                 "units_used": int(row['units_used']),
@@ -762,8 +762,8 @@ class ApiUsageDAO(BaseDAO):
                     COUNT(*) as request_count
                 FROM api_usage
                 WHERE service_type = $1
-                  AND created_at >= NOW() - ($2 || ' days')::interval
-            """, service_type, str(days))
+                  AND created_at >= NOW() - ($2 * INTERVAL '1 day')
+            """, service_type, days)
 
             return {
                 "units_used": int(row['units_used']),

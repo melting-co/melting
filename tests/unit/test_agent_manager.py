@@ -76,6 +76,7 @@ def mock_deps():
         patch("melting.core.agent.agent_manager.chat_messages_dao") as mock_messages,
         patch("melting.core.agent.agent_manager.agent_runs_dao") as mock_runs,
         patch("melting.core.agent.agent_manager.users_dao") as mock_users,
+        patch("melting.core.agent.agent_manager.platform_credits_dao") as mock_platform,
         patch("melting.core.agent.agent_manager.claude_managed_agent_client") as mock_client,
         patch("melting.core.agent.agent_manager.agent_stream") as mock_stream,
         patch("melting.core.agent.agent_manager.anthropic_usage_tracker") as mock_usage,
@@ -105,9 +106,14 @@ def mock_deps():
         mock_stream.run_turn = AsyncMock()
         mock_stream.mark_run_cancelled = MagicMock()
 
-        mock_usage.check_quota_available = AsyncMock(return_value=True)
         mock_usage.track_usage = AsyncMock()
-        mock_usage.check_soft_warning = AsyncMock(return_value=None)
+
+        mock_platform.get_balance = AsyncMock(return_value={
+            "balance_cents": 5000, "initial_balance_cents": 10000, "updated_at": None,
+        })
+        mock_platform.deduct = AsyncMock(return_value={
+            "balance_cents": 4900, "initial_balance_cents": 10000,
+        })
 
         mock_sse.publish = AsyncMock()
 
@@ -123,6 +129,7 @@ def mock_deps():
                 "messages": mock_messages,
                 "runs": mock_runs,
                 "users": mock_users,
+                "platform": mock_platform,
                 "client": mock_client,
                 "stream": mock_stream,
                 "usage": mock_usage,

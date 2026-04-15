@@ -103,6 +103,12 @@ async def clean_database():
                 users
             CASCADE
         """)
+        # Reset platform credits (single-row table, don't truncate)
+        await conn.execute("""
+            INSERT INTO platform_credits (id, balance_cents, initial_balance_cents)
+            VALUES (1, 0, 0)
+            ON CONFLICT (id) DO UPDATE SET balance_cents = 0, initial_balance_cents = 0, updated_at = NOW()
+        """)
         yield
     finally:
         await release_connection(managed_conn)
