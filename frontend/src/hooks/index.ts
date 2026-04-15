@@ -80,6 +80,7 @@ export { useTailoredResumes } from './useTailoredResumes';
 export { useJobDocuments } from './useJobDocuments';
 
 // User hooks
+export { useCredits } from './useCredits';
 export { useResume, type ResumeInfo } from './useResume';
 export {
   useProfile,
@@ -89,7 +90,7 @@ export {
 } from './useProfile';
 
 // Admin hooks
-export { useAdminUsers, useAdminApplications, useAdminStats, useAdminCredits, type OpenAIUsageStats } from './useAdmin';
+export { useAdminUsers, useAdminApplications, useAdminStats, useAdminCredits, useAdminAgentSpend, type OpenAIUsageStats } from './useAdmin';
 
 // MCP OAuth hooks
 export { useMcpOAuthConsents, type McpOAuthConsent } from './useMcpOAuth';

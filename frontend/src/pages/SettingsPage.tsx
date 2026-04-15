@@ -20,6 +20,7 @@ import {
   Download,
   Sun,
   Moon,
+  Coins,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
 import { Button, Input, Badge } from '@/components/ui';
@@ -35,6 +36,7 @@ import {
   useSequenceTemplateMutations,
   useMcpOAuthConsents,
   useProfile,
+  useCredits,
 } from '@/hooks';
 import { useProfileStatus } from '@/contexts/ProfileStatusContext';
 import type { SequenceStepTemplate } from '@/hooks';
@@ -113,6 +115,7 @@ export function SettingsPage() {
           <TabsTrigger value="templates"><FileText className="w-4 h-4 mr-1.5" /> Templates</TabsTrigger>
           <TabsTrigger value="application-defaults"><ClipboardList className="w-4 h-4 mr-1.5" /> Application Defaults</TabsTrigger>
           <TabsTrigger value="appearance"><Sun className="w-4 h-4 mr-1.5" /> Appearance</TabsTrigger>
+          <TabsTrigger value="credits"><Coins className="w-4 h-4 mr-1.5" /> Credits</TabsTrigger>
         </TabsList>
 
         <TabsContent value="connectors">
@@ -129,6 +132,10 @@ export function SettingsPage() {
 
         <TabsContent value="appearance">
           <AppearanceTab />
+        </TabsContent>
+
+        <TabsContent value="credits">
+          <CreditsTab />
         </TabsContent>
       </Tabs>
     </div>
@@ -558,6 +565,54 @@ function AppearanceTab() {
         </div>
       </div>
     </motion.div>
+  );
+}
+
+function CreditsTab() {
+  const { credits, isLoading, error } = useCredits();
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-8">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex items-center gap-2 text-error py-8">
+        <AlertCircle className="h-4 w-4" />
+        <span className="text-sm">{error}</span>
+      </div>
+    );
+  }
+
+  const balanceDollars = ((credits?.credit_balance_cents ?? 0) / 100).toFixed(2);
+  const spentDollars = ((credits?.total_spent_cents ?? 0) / 100).toFixed(2);
+  const grantedCents = (credits?.credit_balance_cents ?? 0) + (credits?.total_spent_cents ?? 0);
+  const grantedDollars = (grantedCents / 100).toFixed(2);
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-lg border border-border p-6 bg-surface">
+        <h3 className="text-lg font-medium text-foreground mb-4">Credit Balance</h3>
+        <div className="grid grid-cols-3 gap-6">
+          <div>
+            <p className="text-sm text-muted-foreground">Remaining</p>
+            <p className="text-2xl font-semibold text-foreground">${balanceDollars}</p>
+          </div>
+          <div>
+            <p className="text-sm text-muted-foreground">Total Spent</p>
+            <p className="text-2xl font-semibold text-foreground">${spentDollars}</p>
+          </div>
+          <div>
+            <p className="text-sm text-muted-foreground">Total Granted</p>
+            <p className="text-2xl font-semibold text-foreground">${grantedDollars}</p>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 

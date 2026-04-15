@@ -128,6 +128,9 @@ CREATE TABLE users (
     -- Structure: { email, access_token_encrypted, refresh_token_encrypted, token_expires_at, connected_at }
     gmail JSONB DEFAULT NULL,
 
+    -- Credit balance (cents). New users get $5.00 free (500 cents).
+    credit_balance_cents INTEGER NOT NULL DEFAULT 500,
+
     -- Invite flow
     temp_password_expires_at TIMESTAMPTZ,
 

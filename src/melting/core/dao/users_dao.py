@@ -644,6 +644,58 @@ class UsersDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to get users with Gmail connected")
 
+    async def get_credit_balance(self, user_id: str) -> int:
+        """Get user's credit balance in cents."""
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT credit_balance_cents FROM users WHERE id = $1",
+                user_id,
+            )
+            if not row:
+                raise ValidationException("User not found")
+            return row["credit_balance_cents"]
+
+        return await self._execute_query(query, "Failed to get credit balance")
+
+    async def deduct_credits(self, user_id: str, amount_cents: int) -> int:
+        """Deduct credits from user balance. Returns new balance.
+
+        Allows balance to go negative (deduction happens after the run completes).
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """UPDATE users
+                   SET credit_balance_cents = credit_balance_cents - $1,
+                       updated_at = NOW()
+                   WHERE id = $2
+                   RETURNING credit_balance_cents""",
+                amount_cents,
+                user_id,
+            )
+            if not row:
+                raise ValidationException("User not found")
+            return row["credit_balance_cents"]
+
+        return await self._execute_query(query, "Failed to deduct credits")
+
+    async def set_credit_balance(self, user_id: str, balance_cents: int) -> int:
+        """Set user's credit balance to a specific amount. Returns new balance."""
+        async def query(conn):
+            row = await conn.fetchrow(
+                """UPDATE users
+                   SET credit_balance_cents = $1,
+                       updated_at = NOW()
+                   WHERE id = $2
+                   RETURNING credit_balance_cents""",
+                balance_cents,
+                user_id,
+            )
+            if not row:
+                raise ValidationException("User not found")
+            return row["credit_balance_cents"]
+
+        return await self._execute_query(query, "Failed to adjust credits")
+
     # =========================================================================
     # USER CONTEXT (for AI features)
     # =========================================================================

@@ -33,6 +33,7 @@ export const API_ENDPOINTS = {
     RESUME: '/api/users/me/resume',
     STATS: '/api/users/me/stats',
     USAGE: '/api/users/me/usage',
+    CREDITS: '/api/users/me/credits',
     PREFERENCES: '/api/users/me/preferences',
   },
 
@@ -254,6 +255,9 @@ export const API_ENDPOINTS = {
     EXTENSION_STATUS: '/api/admin/extension-status',
     GMAIL_TEST_REQUESTS: '/api/admin/gmail-test-requests',
     RESOLVE_GMAIL_TEST_REQUEST: (id: string) => `/api/admin/gmail-test-requests/${id}/resolve`,
+    AGENT_SPEND: '/api/admin/agent-spend',
+    AGENT_SPEND_USER: (id: string) => `/api/admin/agent-spend/${id}`,
+    SET_CREDITS: (id: string) => `/api/admin/users/${id}/credits`,
   },
 
   // ==========================================================================

@@ -324,6 +324,16 @@ async def get_user_usage(
     }
 
 
+@router.get("/me/credits")
+@handle_exceptions
+async def get_user_credits(
+    current_user: RequestContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Get credit balance and total agent spend for current user."""
+    credits = await user_manager.get_credits(current_user.user_id)
+    return {"status": "success", "data": credits}
+
+
 @router.patch("/me/preferences")
 @handle_exceptions
 async def update_preferences(

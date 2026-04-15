@@ -62,6 +62,10 @@ class UpdateUserRequest(BaseModel):
     is_admin: Optional[bool] = None
 
 
+class SetCreditsRequest(BaseModel):
+    balance_cents: int
+
+
 class ExtensionStatusRequest(BaseModel):
     is_active: bool
     version: Optional[str] = None
@@ -378,6 +382,43 @@ async def get_openai_credits(
         "status": "success",
         "data": stats,
     }
+
+
+@router.get("/agent-spend")
+@handle_exceptions
+async def get_agent_spend_summary(
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Get per-user agent spend summary (admin only)."""
+    data = await admin_manager.get_agent_spend_summary()
+    return {"status": "success", "data": data}
+
+
+@router.get("/agent-spend/{user_id}")
+@handle_exceptions
+async def get_user_agent_spend(
+    user_id: str,
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Get per-day and per-run breakdown for one user (admin only)."""
+    data = await admin_manager.get_user_agent_spend(user_id)
+    return {"status": "success", "data": data}
+
+
+@router.patch("/users/{user_id}/credits")
+@handle_exceptions
+async def set_user_credits(
+    user_id: str,
+    request: SetCreditsRequest,
+    admin_user: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Set a user's credit balance (admin only)."""
+    result = await admin_manager.set_user_credit_balance(
+        user_id=user_id,
+        balance_cents=request.balance_cents,
+        admin_user_id=admin_user.user_id,
+    )
+    return {"status": "success", "data": result}
 
 
 @router.get("/gmail-test-requests")

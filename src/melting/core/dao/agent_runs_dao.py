@@ -262,5 +262,44 @@ class AgentRunsDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to mark interrupted agent runs")
 
+    async def get_total_cost_for_user(self, user_id: str) -> int:
+        """Get total agent spend for a user in cents (rounded)."""
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT COALESCE(SUM(total_cost_cents), 0) AS total FROM agent_runs WHERE user_id = $1",
+                user_id,
+            )
+            return int(round(float(row["total"])))
+
+        return await self._execute_query(query, "Failed to get total cost for user")
+
+    async def get_spend_for_user(self, user_id: str) -> dict:
+        """Get per-day and per-run breakdown for a single user."""
+        async def query(conn):
+            by_day = await conn.fetch(
+                """SELECT DATE(created_at) AS day,
+                          COUNT(*) AS run_count,
+                          ROUND(SUM(total_cost_cents))::INTEGER AS cost_cents
+                   FROM agent_runs WHERE user_id = $1
+                   GROUP BY DATE(created_at)
+                   ORDER BY day DESC""",
+                user_id,
+            )
+            runs = await conn.fetch(
+                """SELECT id, model, status, total_cost_cents,
+                          total_input_tokens, total_output_tokens,
+                          created_at, completed_at
+                   FROM agent_runs WHERE user_id = $1
+                   ORDER BY created_at DESC
+                   LIMIT 50""",
+                user_id,
+            )
+            return {
+                "by_day": [dict(r) for r in by_day],
+                "runs": [dict(r) for r in runs],
+            }
+
+        return await self._execute_query(query, "Failed to get spend for user")
+
 
 agent_runs_dao = AgentRunsDAO()

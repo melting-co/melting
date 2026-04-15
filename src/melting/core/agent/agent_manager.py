@@ -10,6 +10,7 @@ from melting.core.agent.models import AgentRun, AgentRunStatus
 from melting.core.dao.agent_runs_dao import agent_runs_dao
 from melting.core.dao.chat_messages_dao import chat_messages_dao
 from melting.core.dao.chat_sessions_dao import chat_sessions_dao
+from melting.core.dao.users_dao import users_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
 from melting.core.usage_tracking.anthropic_usage_tracker import anthropic_usage_tracker
 from melting.infra.agent_sse import agent_sse_channel
@@ -101,6 +102,10 @@ class AgentManager:
                 raise ValidationException("Session already has an active run")
 
         await anthropic_usage_tracker.check_quota_available(units_needed=0, user_id=user_id)
+
+        user = await users_dao.get_by_id(user_id)
+        if user and not user.is_admin and user.credit_balance_cents <= 0:
+            raise ValidationException("Your credit balance is exhausted. Contact admin to add credits.")
 
         agent_content = content
         if page_context is not None:
@@ -218,6 +223,9 @@ class AgentManager:
                 total_cost_cents=Decimal(str(run.total_cost_cents)) + Decimal(str(usage["cost_cents"])),
                 tool_call_count=run.tool_call_count + usage["tool_call_count"],
             )
+            cost_cents = usage["cost_cents"]
+            if cost_cents > 0:
+                await users_dao.deduct_credits(run.user_id, int(round(cost_cents)))
             return
 
         now = datetime.now(timezone.utc)
@@ -251,6 +259,8 @@ class AgentManager:
                     "output_tokens": usage["output_tokens"],
                 },
             )
+
+            await users_dao.deduct_credits(run.user_id, int(round(cost_cents)))
 
             warning = await anthropic_usage_tracker.check_soft_warning(run.user_id, run_id)
             if warning:

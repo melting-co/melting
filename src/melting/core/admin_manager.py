@@ -613,5 +613,38 @@ Questions? Reply to this email.
 
         app_logger.info(f"Sent Gmail approval email to {to_email}")
 
+    async def get_agent_spend_summary(self) -> list:
+        """Get per-user agent spend summary."""
+        return await admin_dao.get_agent_spend_summary()
+
+    async def get_user_agent_spend(self, user_id: str) -> dict:
+        """Get per-day and per-run breakdown for a single user."""
+        from melting.core.dao.agent_runs_dao import agent_runs_dao
+
+        user = await users_dao.get_by_id(user_id)
+        if not user:
+            raise ResourceNotFoundException(f"User {user_id} not found")
+
+        spend = await agent_runs_dao.get_spend_for_user(user_id)
+        spend["email"] = user.email
+        spend["credit_balance_cents"] = user.credit_balance_cents
+        return spend
+
+    async def set_user_credit_balance(self, user_id: str, balance_cents: int, admin_user_id: str) -> dict:
+        """Set a user's credit balance to a specific amount."""
+        if user_id == admin_user_id:
+            raise ValidationException("Cannot adjust your own credits")
+
+        user = await users_dao.get_by_id(user_id)
+        if not user:
+            raise ResourceNotFoundException(f"User {user_id} not found")
+
+        new_balance = await users_dao.set_credit_balance(user_id, balance_cents)
+        app_logger.info(
+            f"Admin {admin_user_id} set credits for {user_id} to {balance_cents} cents "
+            f"(was {user.credit_balance_cents})"
+        )
+        return {"user_id": user_id, "credit_balance_cents": new_balance}
+
 
 admin_manager = AdminManager()

@@ -17,12 +17,16 @@ import {
   ExternalLink,
   Puzzle,
   Mail,
+  Cpu,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
 import { Button, Badge } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
-import { useAdminUsers, useAdminApplications, useAdminStats, useAdminCredits } from '@/hooks';
+import { useAdminUsers, useAdminApplications, useAdminStats, useAdminCredits, useAdminAgentSpend } from '@/hooks';
+import type { AgentSpendDetail } from '@/hooks/useAdmin';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { AdminUser } from '@/types/admin';
 import type { Application } from '@/types/application';
@@ -68,6 +72,10 @@ export function AdminPage() {
             <Coins className="h-4 w-4 mr-2" />
             Credits
           </TabsTrigger>
+          <TabsTrigger value="agent-spend">
+            <Cpu className="h-4 w-4 mr-2" />
+            Agent Spend
+          </TabsTrigger>
           <TabsTrigger value="extension">
             <Puzzle className="h-4 w-4 mr-2" />
             Extension
@@ -92,6 +100,10 @@ export function AdminPage() {
 
         <TabsContent value="credits">
           <CreditsTab />
+        </TabsContent>
+
+        <TabsContent value="agent-spend">
+          <AgentSpendTab />
         </TabsContent>
 
         <TabsContent value="extension">
@@ -1242,6 +1254,201 @@ function GmailRequestsTab() {
                   </Button>
                 </td>
               </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// =============================================================================
+// Agent Spend Tab
+// =============================================================================
+
+function AgentSpendTab() {
+  const { spendSummary, isLoading, error, refetch, getUserSpend, setCredits, isUpdating } =
+    useAdminAgentSpend();
+  const [expandedUser, setExpandedUser] = useState<string | null>(null);
+  const [userDetail, setUserDetail] = useState<AgentSpendDetail | null>(null);
+
+  const handleExpand = async (userId: string) => {
+    if (expandedUser === userId) {
+      setExpandedUser(null);
+      setUserDetail(null);
+      return;
+    }
+    setExpandedUser(userId);
+    const detail = await getUserSpend(userId);
+    setUserDetail(detail);
+  };
+
+  const handleAdjust = async (userId: string, email: string) => {
+    const input = prompt(`Set new credit balance (in cents) for ${email}:`);
+    if (input === null) return;
+    const cents = parseInt(input, 10);
+    if (isNaN(cents)) return;
+    await setCredits(userId, cents);
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="text-center py-16">
+        <AlertCircle className="h-8 w-8 text-error mx-auto mb-2" />
+        <p className="text-error mb-4">{error}</p>
+        <Button variant="secondary" onClick={refetch}>
+          Try Again
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-lg border border-border overflow-hidden">
+        <table className="w-full">
+          <thead className="bg-elevated">
+            <tr>
+              <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Email</th>
+              <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Runs</th>
+              <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Total Spent</th>
+              <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Balance</th>
+              <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground uppercase tracking-wide">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {spendSummary.map((user) => (
+              <>
+                <tr
+                  key={user.user_id}
+                  className="bg-surface hover:bg-elevated/50 cursor-pointer"
+                  onClick={() => handleExpand(user.user_id)}
+                >
+                  <td className="px-4 py-3 text-sm text-foreground">
+                    <div className="flex items-center gap-2">
+                      {expandedUser === user.user_id ? (
+                        <ChevronDown className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                      )}
+                      {user.email}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-sm text-foreground text-right">{user.run_count}</td>
+                  <td className="px-4 py-3 text-sm text-foreground text-right">
+                    {formatCentsToDollars(user.total_spent_cents)}
+                  </td>
+                  <td className="px-4 py-3 text-sm text-foreground text-right">
+                    {formatCentsToDollars(user.credit_balance_cents)}
+                  </td>
+                  <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleAdjust(user.user_id, user.email)}
+                      disabled={isUpdating}
+                    >
+                      Adjust
+                    </Button>
+                  </td>
+                </tr>
+                {expandedUser === user.user_id && userDetail && (
+                  <tr key={`${user.user_id}-detail`} className="bg-elevated/30">
+                    <td colSpan={5} className="px-6 py-4">
+                      <div className="space-y-4">
+                        {userDetail.by_day.length > 0 && (
+                          <div>
+                            <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
+                              By Day
+                            </h4>
+                            <table className="w-full text-sm">
+                              <thead>
+                                <tr className="border-b border-border">
+                                  <th className="text-left pb-2 text-xs text-muted-foreground font-medium">Day</th>
+                                  <th className="text-right pb-2 text-xs text-muted-foreground font-medium">Runs</th>
+                                  <th className="text-right pb-2 text-xs text-muted-foreground font-medium">Cost</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-border/50">
+                                {userDetail.by_day.map((day) => (
+                                  <tr key={day.day}>
+                                    <td className="py-1.5 text-foreground">{day.day}</td>
+                                    <td className="py-1.5 text-foreground text-right">{day.run_count}</td>
+                                    <td className="py-1.5 text-foreground text-right">
+                                      {formatCentsToDollars(day.cost_cents)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+
+                        {userDetail.runs.length > 0 && (
+                          <div>
+                            <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">
+                              Recent Runs
+                            </h4>
+                            <table className="w-full text-sm">
+                              <thead>
+                                <tr className="border-b border-border">
+                                  <th className="text-left pb-2 text-xs text-muted-foreground font-medium">Model</th>
+                                  <th className="text-left pb-2 text-xs text-muted-foreground font-medium">Status</th>
+                                  <th className="text-right pb-2 text-xs text-muted-foreground font-medium">Cost</th>
+                                  <th className="text-right pb-2 text-xs text-muted-foreground font-medium">Input Tokens</th>
+                                  <th className="text-right pb-2 text-xs text-muted-foreground font-medium">Output Tokens</th>
+                                  <th className="text-right pb-2 text-xs text-muted-foreground font-medium">Date</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-border/50">
+                                {userDetail.runs.map((run) => (
+                                  <tr key={run.id}>
+                                    <td className="py-1.5 text-foreground font-mono text-xs">{run.model}</td>
+                                    <td className="py-1.5">
+                                      <span
+                                        className={cn(
+                                          'text-xs',
+                                          run.status === 'completed'
+                                            ? 'text-success'
+                                            : run.status === 'failed'
+                                            ? 'text-error'
+                                            : 'text-muted-foreground'
+                                        )}
+                                      >
+                                        {run.status}
+                                      </span>
+                                    </td>
+                                    <td className="py-1.5 text-foreground text-right">
+                                      {formatCentsToDollars(run.total_cost_cents)}
+                                    </td>
+                                    <td className="py-1.5 text-muted-foreground text-right">
+                                      {run.total_input_tokens.toLocaleString()}
+                                    </td>
+                                    <td className="py-1.5 text-muted-foreground text-right">
+                                      {run.total_output_tokens.toLocaleString()}
+                                    </td>
+                                    <td className="py-1.5 text-muted-foreground text-right">
+                                      {new Date(run.created_at).toLocaleDateString()}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </>
             ))}
           </tbody>
         </table>

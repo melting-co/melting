@@ -1,6 +1,11 @@
 -- Migration: v2.16.0 to v2.17.0
 -- Description: Add agent chat tables (chat_sessions, chat_messages, agent_runs)
+--              Add credit_balance_cents to users for AI Studio spend tracking
 -- Date: 2026-04-12
+
+-- credit_balance_cents: every user gets $5.00 (500 cents) on creation.
+-- DEFAULT 500 backfills existing rows. Agent chat is new so no prior spend exists.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS credit_balance_cents INTEGER NOT NULL DEFAULT 500;
 
 -- chat_sessions
 CREATE TABLE chat_sessions (

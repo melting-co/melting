@@ -470,3 +470,127 @@ export function useAdminCredits(): UseAdminCreditsResult {
     refetch: fetchCredits,
   };
 }
+
+// =============================================================================
+// useAdminAgentSpend Hook
+// =============================================================================
+
+export interface AgentSpendUser {
+  user_id: string;
+  email: string;
+  credit_balance_cents: number;
+  run_count: number;
+  total_spent_cents: number;
+}
+
+export interface AgentSpendDetail {
+  email: string;
+  credit_balance_cents: number;
+  by_day: Array<{ day: string; run_count: number; cost_cents: number }>;
+  runs: Array<{
+    id: string;
+    model: string;
+    status: string;
+    total_cost_cents: number;
+    total_input_tokens: number;
+    total_output_tokens: number;
+    created_at: string;
+    completed_at: string | null;
+  }>;
+}
+
+interface UseAdminAgentSpendResult {
+  spendSummary: AgentSpendUser[];
+  isLoading: boolean;
+  error: string | null;
+  refetch: () => Promise<void>;
+  getUserSpend: (userId: string) => Promise<AgentSpendDetail | null>;
+  setCredits: (userId: string, balanceCents: number) => Promise<boolean>;
+  isUpdating: boolean;
+}
+
+export function useAdminAgentSpend(): UseAdminAgentSpendResult {
+  const [spendSummary, setSpendSummary] = useState<AgentSpendUser[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const authenticatedFetch = useAuthenticatedFetch();
+
+  const fetchSummary = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const response = await authenticatedFetch<ApiResponse<AgentSpendUser[]>>(
+        API_ENDPOINTS.ADMIN.AGENT_SPEND
+      );
+
+      if (response.status === 'success' && response.data) {
+        setSpendSummary(response.data);
+      } else {
+        setError(response.message ?? 'Failed to fetch agent spend summary');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch agent spend summary');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [authenticatedFetch]);
+
+  useEffect(() => {
+    fetchSummary();
+  }, [fetchSummary]);
+
+  const getUserSpend = useCallback(
+    async (userId: string): Promise<AgentSpendDetail | null> => {
+      try {
+        const response = await authenticatedFetch<ApiResponse<AgentSpendDetail>>(
+          API_ENDPOINTS.ADMIN.AGENT_SPEND_USER(userId)
+        );
+
+        if (response.status === 'success' && response.data) {
+          return response.data;
+        }
+        return null;
+      } catch {
+        return null;
+      }
+    },
+    [authenticatedFetch]
+  );
+
+  const setCredits = useCallback(
+    async (userId: string, balanceCents: number): Promise<boolean> => {
+      setIsUpdating(true);
+      try {
+        const response = await authenticatedFetch<ApiResponse<{ credit_balance_cents: number }>>(
+          API_ENDPOINTS.ADMIN.SET_CREDITS(userId),
+          { method: 'PATCH', body: { balance_cents: balanceCents } }
+        );
+
+        if (response.status === 'success') {
+          await fetchSummary();
+          return true;
+        }
+        setError(response.message ?? 'Failed to set credits');
+        return false;
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to set credits');
+        return false;
+      } finally {
+        setIsUpdating(false);
+      }
+    },
+    [authenticatedFetch, fetchSummary]
+  );
+
+  return {
+    spendSummary,
+    isLoading,
+    error,
+    refetch: fetchSummary,
+    getUserSpend,
+    setCredits,
+    isUpdating,
+  };
+}
