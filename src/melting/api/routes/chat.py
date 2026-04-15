@@ -3,7 +3,7 @@
 from typing import Any, Dict, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from melting.api.response_handler import handle_exceptions
 from melting.core.agent.agent_manager import agent_manager
@@ -47,8 +47,7 @@ class UpdateChatSessionRequest(BaseModel):
 
 
 class SendMessageRequest(BaseModel):
-    content: str
-    page_context: Optional[Dict[str, Any]] = None
+    content: str = Field(min_length=1, max_length=50_000)
 
 
 @router.post("", status_code=201)
@@ -68,7 +67,7 @@ async def create_session(
 @router.get("")
 @handle_exceptions
 async def list_sessions(
-    status: Optional[str] = Query(None),
+    status: Optional[Literal["active", "archived"]] = Query(None),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     current_user: RequestContext = Depends(get_current_user),
@@ -140,7 +139,6 @@ async def send_message(
         user_id=current_user.user_id,
         content=request.content,
         email=current_user.email,
-        page_context=request.page_context,
     )
     return {"status": "success", "data": run}
 

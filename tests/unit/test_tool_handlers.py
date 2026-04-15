@@ -33,7 +33,7 @@ class TestFramework:
                 "boom_tool", {}, "user-1", "u@test.com"
             )
 
-        assert "Error: ValueError: something went wrong" == result
+        assert result == "Error: tool execution failed"
 
     @pytest.mark.asyncio
     async def test_result_over_50kb_is_truncated(self):
@@ -219,7 +219,7 @@ class TestMCPFallback:
                 "failing_tool", {}, "user-1", "u@test.com"
             )
 
-        assert "Error: RuntimeError: db connection lost" == result
+        assert result == "Error: tool execution failed"
 
     @pytest.mark.asyncio
     async def test_mcp_fallback_result_truncated_over_50kb(self):

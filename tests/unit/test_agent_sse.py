@@ -324,9 +324,9 @@ class TestAgentSSEChannel:
         assert isinstance(response, StreamingResponse)
 
     @pytest.mark.asyncio
-    async def test_publish_raises_on_missing_run_id(self):
-        """Fail fast: run_id is required in the data payload."""
+    async def test_publish_handles_missing_run_id(self):
+        """Gracefully handle data payloads without run_id."""
         channel = AgentSSEChannel()
 
-        with pytest.raises(KeyError):
-            await channel.publish("user-1", "text_delta", {"content": "no run_id"})
+        # Should not raise — run_id is optional via .get()
+        await channel.publish("user-1", "text_delta", {"content": "no run_id"})

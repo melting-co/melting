@@ -130,7 +130,7 @@ class AgentSSEChannel:
         """Publish an event to ALL active SSE connections for this user."""
         state = self._get_state(user_id)
 
-        run_id = data["run_id"]
+        run_id = data.get("run_id")
 
         if event_type in ("done", "error"):
             state.clear_run_cache(run_id)
@@ -184,7 +184,7 @@ class AgentSSEChannel:
                         )
                         yield f"event: {event_type}\ndata: {json.dumps(data, default=str)}\n\n"
 
-                        if event_type in ("done", "error"):
+                        if event_type in ("done", "error") and "run_id" in data:
                             state.clear_run_cache(data["run_id"])
 
                     except asyncio.TimeoutError:

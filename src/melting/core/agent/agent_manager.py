@@ -17,7 +17,6 @@ from melting.infra.agent_sse import agent_sse_channel
 from melting.infra.logging import app_logger
 
 CONCURRENCY_LIMIT = 5
-ALLOWED_PAGE_TYPES = {"company_detail", "job_detail", "contact_detail", "job_list", "dashboard"}
 _TERMINAL_STATUSES = {AgentRunStatus.CANCELLED.value, AgentRunStatus.COMPLETED.value, AgentRunStatus.FAILED.value}
 
 _anthropic_client: Any = None
@@ -83,7 +82,6 @@ class AgentManager:
         user_id: str,
         content: str,
         email: str,
-        page_context: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         if _anthropic_client is None:
             raise ValidationException("Agent system is not available")
@@ -107,22 +105,6 @@ class AgentManager:
         if user and not user.is_admin and user.credit_balance_cents <= 0:
             raise ValidationException("Your credit balance is exhausted. Contact admin to add credits.")
 
-        agent_content = content
-        if page_context is not None:
-            if "page" not in page_context:
-                raise ValidationException("page_context must include 'page' field")
-            page_type = page_context["page"]
-            if page_type not in ALLOWED_PAGE_TYPES:
-                raise ValidationException(f"Invalid page context type: {page_type}")
-            entity_name = (
-                page_context.get("company_name")
-                or page_context.get("job_title")
-                or page_type
-            )
-            if len(entity_name) > 200:
-                entity_name = entity_name[:200]
-            agent_content = f"[Viewing: {page_type} — {entity_name}] {content}"
-
         model = session.model
         ma_session_id = session.ma_session_id
 
@@ -137,20 +119,20 @@ class AgentManager:
             title = content[:50] + ("..." if len(content) > 50 else "")
             await chat_sessions_dao.update(session_id, user_id, title=title)
 
-        run = await agent_runs_dao.create(
+        created_run = await agent_runs_dao.create(
             user_id=user_id,
             type="chat",
             model=model,
             concurrency_limit=CONCURRENCY_LIMIT,
             session_id=session_id,
         )
-        if run is None:
+        if created_run is None:
             raise ValidationException(
                 f"Maximum concurrent runs reached ({CONCURRENCY_LIMIT}). "
                 "Wait for a running agent to finish before starting another."
             )
         run = await agent_runs_dao.update_status(
-            run.id, AgentRunStatus.RUNNING.value,
+            created_run.id, AgentRunStatus.RUNNING.value,
             started_at=datetime.now(timezone.utc),
         )
 
@@ -168,7 +150,7 @@ class AgentManager:
             agent_stream.run_turn(
                 _anthropic_client,
                 ma_session_id,
-                agent_content,
+                content,
                 user_id,
                 email,
                 run.id,
@@ -200,6 +182,7 @@ class AgentManager:
     ) -> None:
         """Callback when a turn completes. Stores assistant message, updates run."""
         run = await self._get_run_by_id(run_id)
+        assert run.session_id is not None, f"Run {run_id} has no session_id"
 
         await chat_messages_dao.create(
             session_id=run.session_id,
@@ -269,7 +252,7 @@ class AgentManager:
         tools_used = ", ".join(tc["name"] for tc in tool_calls) if tool_calls else "none"
         response_preview = content[:150] if content else "(no text)"
         app_logger.info(
-            f"[Agent] Response ({run.session_id[:8]}): tools=[{tools_used}] "
+            f"[Agent] Response ({run.session_id[:8] if run.session_id else 'no-session'}): tools=[{tools_used}] "
             f"{usage['input_tokens']}in/{usage['output_tokens']}out tokens — {response_preview}"
         )
 
@@ -298,11 +281,14 @@ class AgentManager:
         if not run:
             raise ResourceNotFoundException(f"Agent run {run_id} not found")
 
+        was_running = run.status == AgentRunStatus.RUNNING.value
         agent_stream.mark_run_cancelled(run_id)
+        loop = asyncio.get_event_loop()
+        loop.call_later(300, agent_stream.discard_cancelled_run, run_id)
         run = await agent_runs_dao.update_status(run_id, AgentRunStatus.CANCELLED.value)
         app_logger.info(f"Run {run_id} cancelled")
 
-        if run.status == AgentRunStatus.CANCELLED.value and run.ma_session_id:
+        if was_running and run.ma_session_id:
             try:
                 await claude_managed_agent_client.send_interrupt(_anthropic_client, run.ma_session_id)
             except Exception as e:

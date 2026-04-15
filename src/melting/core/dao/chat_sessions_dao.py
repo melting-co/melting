@@ -117,7 +117,7 @@ class ChatSessionsDAO(BaseDAO):
             update_parts.append("updated_at = NOW()")
             set_clause = ", ".join(update_parts)
             query_sql = (
-                "UPDATE chat_sessions SET " + set_clause  # noqa: ignore principle linter - allowlisted field names
+                "UPDATE chat_sessions SET " + set_clause  # noqa: S608 — allowlisted field names
                 + " WHERE id = $1 AND user_id = $2 RETURNING *"
             )
             row = await conn.fetchrow(query_sql, *values)

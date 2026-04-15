@@ -27,12 +27,20 @@ async def ensure_startup(client: Any) -> None:
 
     _agent_definitions = await ensure_agent_definitions(client)
 
-    await _write_limiter.acquire()
-    environment = await client.beta.environments.create(
-        name="melting-production",
-        config={"type": "cloud", "networking": {"type": "unrestricted"}},
-    )
-    _environment_id = environment.id
+    # Reuse existing environment by name, only create if none exists
+    await _read_limiter.acquire()
+    async for env in client.beta.environments.list():
+        if env.name == "melting-production":
+            _environment_id = env.id
+            break
+
+    if _environment_id is None:
+        await _write_limiter.acquire()
+        environment = await client.beta.environments.create(
+            name="melting-production",
+            config={"type": "cloud", "networking": {"type": "unrestricted"}},
+        )
+        _environment_id = environment.id
 
     app_logger.info(
         f"Agent startup complete: {len(_agent_definitions)} definitions, "

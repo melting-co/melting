@@ -47,7 +47,14 @@ def _make_client(stream=None, session_id="session-1", agent_id="agent-1", enviro
 
     mock_env = MagicMock()
     mock_env.id = environment_id
+    mock_env.name = "melting-production"
     client.beta.environments.create = AsyncMock(return_value=mock_env)
+
+    # environments.list() returns an async iterator — yield existing env by default
+    async def _env_list_iter():
+        yield mock_env
+
+    client.beta.environments.list = MagicMock(return_value=_env_list_iter())
 
     mock_session = MagicMock()
     mock_session.id = session_id
@@ -91,7 +98,7 @@ class TestEnsureStartup:
         assert mod._agent_definitions == mock_definitions
 
     @pytest.mark.asyncio
-    async def test_creates_environment_and_caches_id(self):
+    async def test_reuses_existing_environment(self):
         client = _make_client(environment_id="env-xyz")
         mock_definitions = {"chat:claude-sonnet-4-6": "agent-1"}
 
@@ -103,6 +110,29 @@ class TestEnsureStartup:
             await mod.ensure_startup(client)
 
         assert mod._environment_id == "env-xyz"
+        client.beta.environments.create.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_creates_environment_when_none_exists(self):
+        client = _make_client(environment_id="env-new")
+
+        # Override list to return empty iterator
+        async def _empty_iter():
+            return
+            yield  # noqa: make this an async generator
+
+        client.beta.environments.list = MagicMock(return_value=_empty_iter())
+        mock_definitions = {"chat:claude-sonnet-4-6": "agent-1"}
+
+        import melting.core.agent.claude_managed_agent_client as mod
+        mod._environment_id = None  # reset cached state from prior test
+        with patch(
+            "melting.core.agent.claude_managed_agent_client.ensure_agent_definitions",
+            new=AsyncMock(return_value=mock_definitions),
+        ):
+            await mod.ensure_startup(client)
+
+        assert mod._environment_id == "env-new"
         client.beta.environments.create.assert_called_once()
 
 

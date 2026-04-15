@@ -90,6 +90,6 @@ async def handle_custom_tool(
             result = result[:MAX_RESULT_SIZE] + "\n\n[Result truncated — exceeded 50KB limit]"
 
         return result
-    except Exception as e:  # noqa: tool errors are intentionally caught and returned as strings
+    except Exception as e:  # noqa: BLE001 — tool errors are intentionally caught and returned as strings
         app_logger.warning(f"Tool {tool_name} failed: {type(e).__name__}: {e}")
-        return f"Error: {type(e).__name__}: {e}"
+        return "Error: tool execution failed"

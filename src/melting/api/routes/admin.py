@@ -14,7 +14,7 @@ Application submission (POST /applications) is public - add to middleware exclus
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 
 from melting.api.response_handler import handle_exceptions
 from melting.core.admin_manager import admin_manager
@@ -63,7 +63,7 @@ class UpdateUserRequest(BaseModel):
 
 
 class SetCreditsRequest(BaseModel):
-    balance_cents: int
+    balance_cents: int = Field(ge=0, le=100_000)
 
 
 class ExtensionStatusRequest(BaseModel):

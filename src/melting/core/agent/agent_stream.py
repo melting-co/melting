@@ -23,6 +23,11 @@ def mark_run_cancelled(run_id: str) -> None:
     _cancelled_runs.add(run_id)
 
 
+def discard_cancelled_run(run_id: str) -> None:
+    """Remove a run from the cancelled set. Called on a 5-min timer as a safety net."""
+    _cancelled_runs.discard(run_id)
+
+
 async def run_turn(
     client: Any,
     ma_session_id: str,

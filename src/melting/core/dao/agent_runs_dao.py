@@ -11,6 +11,7 @@ from typing import List, Optional
 from melting.core.agent.models import AgentRun, AgentRunStatus
 from melting.core.dao.base_dao import BaseDAO
 from melting.core.exceptions import ValidationException
+from melting.infra.logging import app_logger
 
 _ALLOWED_UPDATE_STATUS_FIELDS = {
     "error",
@@ -95,32 +96,25 @@ class AgentRunsDAO(BaseDAO):
         ma_session_id, started_at, completed_at, total_input_tokens, total_output_tokens,
         total_cost_cents, tool_call_count, session_hours."""
 
-        # Fetch and validate the transition before the update query
-        async def fetch_status(conn):
-            row = await conn.fetchrow(
-                "SELECT status FROM agent_runs WHERE id = $1",
-                run_id,
-            )
-            return row
-
-        current_row = await self._execute_query(fetch_status, "Failed to fetch agent run status")
-
-        if current_row is None:
-            raise ValidationException(f"Agent run {run_id} not found")
-
-        current_status = current_row["status"]
-        if not AgentRunStatus.can_transition(
-            AgentRunStatus(current_status), AgentRunStatus(new_status)
-        ):
+        # Build the list of valid source statuses for this transition
+        valid_sources = [
+            s for s in AgentRunStatus
+            if AgentRunStatus.can_transition(s, AgentRunStatus(new_status))
+        ]
+        if not valid_sources:
             raise ValidationException(
-                f"Invalid status transition: {current_status} → {new_status}"
+                f"No valid source status can transition to {new_status}"
             )
+        source_values = [s.value for s in valid_sources]
 
+        unknown_fields = set(fields.keys()) - _ALLOWED_UPDATE_STATUS_FIELDS
+        if unknown_fields:
+            app_logger.warning(f"update_status: unknown fields ignored: {unknown_fields}")
         valid_extra = {k: v for k, v in fields.items() if k in _ALLOWED_UPDATE_STATUS_FIELDS}
 
         async def do_update(conn):
             update_parts = ["status = $2", "updated_at = NOW()"]
-            values = [run_id, new_status]
+            values: list = [run_id, new_status]
             param_num = 3
 
             for field, value in valid_extra.items():
@@ -132,15 +126,32 @@ class AgentRunsDAO(BaseDAO):
                     values.append(value)
                 param_num += 1
 
+            source_placeholders = ", ".join(f"${param_num + i}" for i in range(len(source_values)))
+            values.extend(source_values)
+
             set_clause = ", ".join(update_parts)
             query_sql = (
-                "UPDATE agent_runs SET " + set_clause  # noqa: ignore principle linter - allowlisted field names
-                + " WHERE id = $1 RETURNING *"
+                "UPDATE agent_runs SET " + set_clause  # noqa: S608 — allowlisted field names
+                + f" WHERE id = $1 AND status IN ({source_placeholders}) RETURNING *"
             )
             row = await conn.fetchrow(query_sql, *values)
-            return AgentRun(**dict(row))
+            return AgentRun(**dict(row)) if row else None
 
-        return await self._execute_query(do_update, "Failed to update agent run status")
+        result = await self._execute_query(do_update, "Failed to update agent run status")
+
+        if result is None:
+            # Either run doesn't exist or status transition was invalid
+            async def fetch_current(conn):
+                return await conn.fetchrow("SELECT status FROM agent_runs WHERE id = $1", run_id)
+
+            current_row = await self._execute_query(fetch_current, "Failed to fetch agent run")
+            if current_row is None:
+                raise ValidationException(f"Agent run {run_id} not found")
+            raise ValidationException(
+                f"Invalid status transition: {current_row['status']} → {new_status}"
+            )
+
+        return result
 
     async def update_tokens(
         self, run_id: str, total_input_tokens: int, total_output_tokens: int,

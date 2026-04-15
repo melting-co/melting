@@ -156,7 +156,8 @@ async def _sync_skills(client: Any) -> list[dict]:
                 "version": "latest",
             })
         except Exception as e:
-            raise RuntimeError(f"Failed to sync skill {name}: {e}") from e
+            app_logger.warning(f"Failed to sync skill {name}: {e}")
+            continue
 
     app_logger.info(f"Synced {len(skills)} skills")
     return skills

@@ -305,57 +305,6 @@ async def test_send_message_double_send_guard_active_run(manager, mock_deps):
 
 
 @pytest.mark.asyncio
-async def test_send_message_invalid_page_context_type(manager, mock_deps):
-    session = _make_session()
-    mock_deps["sessions"].get_by_id.return_value = session
-    mock_deps["runs"].list_by_user.return_value = []
-
-    with pytest.raises(ValidationException, match="Invalid page context type"):
-        await manager.send_message(
-            "session-1", "user-1", "hello", "user@example.com",
-            page_context={"page": "unknown_type"},
-        )
-
-
-@pytest.mark.asyncio
-async def test_send_message_missing_page_key_in_page_context(manager, mock_deps):
-    session = _make_session()
-    mock_deps["sessions"].get_by_id.return_value = session
-    mock_deps["runs"].list_by_user.return_value = []
-
-    with pytest.raises(ValidationException, match="'page' field"):
-        await manager.send_message(
-            "session-1", "user-1", "hello", "user@example.com",
-            page_context={"company_name": "Stripe"},
-        )
-
-
-@pytest.mark.asyncio
-async def test_send_message_valid_page_context_prefixes_content(manager, mock_deps):
-    session = _make_session()
-    run_created = _make_run(status="running")
-    run_running = _make_run(status="running")
-
-    mock_deps["sessions"].get_by_id.return_value = session
-    mock_deps["runs"].list_by_user.return_value = []
-    mock_deps["runs"].count_active.return_value = 0
-    mock_deps["runs"].create.return_value = run_created
-    mock_deps["runs"].update_status.return_value = run_running
-    mock_deps["sessions"].update.return_value = session
-
-    with patch("melting.core.agent.agent_manager.asyncio.create_task"):
-        await manager.send_message(
-            "session-1", "user-1", "What's the latest?", "user@example.com",
-            page_context={"page": "company_detail", "company_name": "Stripe"},
-        )
-
-    run_turn_call = mock_deps["stream"].run_turn.call_args
-    content_arg = run_turn_call.args[2]
-    assert "[Viewing: company_detail — Stripe]" in content_arg
-    assert "What's the latest?" in content_arg
-
-
-@pytest.mark.asyncio
 async def test_send_message_auto_generates_title_for_new_session(manager, mock_deps):
     session = _make_session(title=None)
     run_created = _make_run(status="running")
