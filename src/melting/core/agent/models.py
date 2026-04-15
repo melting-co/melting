@@ -4,6 +4,7 @@ Agent System Models
 Enums and entity models for the agent chat system.
 """
 
+import json
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum
@@ -118,7 +119,6 @@ class ChatMessage(BaseModel):
         if isinstance(v, list):
             return v
         if isinstance(v, str):
-            import json
             return json.loads(v)
         return v
 
@@ -169,6 +169,5 @@ class AgentRun(BaseModel):
         if v is None:
             return None
         if isinstance(v, str):
-            import json
             return json.loads(v)
         return v

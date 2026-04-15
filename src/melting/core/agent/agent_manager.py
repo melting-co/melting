@@ -11,6 +11,8 @@ from melting.core.dao.agent_runs_dao import agent_runs_dao
 from melting.core.dao.chat_messages_dao import chat_messages_dao
 from melting.core.dao.chat_sessions_dao import chat_sessions_dao
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.usage_tracking.anthropic_usage_tracker import anthropic_usage_tracker
+from melting.infra.agent_sse import agent_sse_channel
 from melting.infra.logging import app_logger
 
 CONCURRENCY_LIMIT = 5
@@ -28,28 +30,31 @@ class AgentManager:
         global _anthropic_client
         _anthropic_client = client
 
+    _SESSION_EXCLUDE = {"ma_session_id", "ma_agent_id"}
+    _RUN_EXCLUDE = {"ma_session_id"}
+
     async def create_session(self, user_id: str, model: Optional[str] = None) -> Dict[str, Any]:
         """Create a new chat session."""
         session = await chat_sessions_dao.create(
             user_id=user_id,
-            model=model or "claude-sonnet-4-6",
+            model=model if model is not None else "claude-sonnet-4-6",
         )
         app_logger.info(f"Chat session created: {session.id} for user {user_id}")
-        return session.model_dump()
+        return session.model_dump(exclude=self._SESSION_EXCLUDE)
 
     async def get_session(self, session_id: str, user_id: str) -> Dict[str, Any]:
         """Get a chat session. Raises if not found or wrong user."""
         session = await chat_sessions_dao.get_by_id(session_id, user_id)
         if not session:
             raise ResourceNotFoundException(f"Chat session {session_id} not found")
-        return session.model_dump()
+        return session.model_dump(exclude=self._SESSION_EXCLUDE)
 
     async def list_sessions(
         self, user_id: str, status: Optional[str] = None, limit: int = 20, offset: int = 0
     ) -> List[Dict[str, Any]]:
         """List chat sessions for a user."""
         sessions = await chat_sessions_dao.list_by_user(user_id, status=status, limit=limit, offset=offset)
-        return [s.model_dump() for s in sessions]
+        return [s.model_dump(exclude=self._SESSION_EXCLUDE) for s in sessions]
 
     async def update_session(
         self, session_id: str, user_id: str, title: Optional[str] = None, status: Optional[str] = None
@@ -61,7 +66,7 @@ class AgentManager:
         if status is not None:
             kwargs["status"] = status
         session = await chat_sessions_dao.update(session_id, user_id, **kwargs)
-        return session.model_dump()
+        return session.model_dump(exclude=self._SESSION_EXCLUDE)
 
     async def delete_session(self, session_id: str, user_id: str) -> None:
         """Delete a chat session and all its messages (cascading)."""
@@ -79,6 +84,9 @@ class AgentManager:
         email: str,
         page_context: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
+        if _anthropic_client is None:
+            raise ValidationException("Agent system is not available")
+
         session = await chat_sessions_dao.get_by_id(session_id, user_id)
         if not session:
             raise ResourceNotFoundException(f"Chat session {session_id} not found")
@@ -92,6 +100,8 @@ class AgentManager:
                 )
                 raise ValidationException("Session already has an active run")
 
+        await anthropic_usage_tracker.check_quota_available(units_needed=0, user_id=user_id)
+
         agent_content = content
         if page_context is not None:
             if "page" not in page_context:
@@ -104,6 +114,8 @@ class AgentManager:
                 or page_context.get("job_title")
                 or page_type
             )
+            if len(entity_name) > 200:
+                entity_name = entity_name[:200]
             agent_content = f"[Viewing: {page_type} — {entity_name}] {content}"
 
         model = session.model
@@ -161,7 +173,7 @@ class AgentManager:
             )
         )
 
-        return run.model_dump()
+        return run.model_dump(exclude=self._RUN_EXCLUDE)
 
     async def get_messages(
         self, session_id: str, user_id: str, limit: int = 50, offset: int = 0
@@ -224,6 +236,26 @@ class AgentManager:
             session_hours=session_hours,
         )
 
+        # Record cost to api_usage for budget tracking
+        cost_cents = usage["cost_cents"]
+        if cost_cents > 0:
+            await anthropic_usage_tracker.track_usage(
+                operation_type="agent_turn",
+                units_used=int(round(cost_cents)),
+                user_id=run.user_id,
+                resource_type="agent_run",
+                resource_id=run_id,
+                metadata={
+                    "model": run.model,
+                    "input_tokens": usage["input_tokens"],
+                    "output_tokens": usage["output_tokens"],
+                },
+            )
+
+            warning = await anthropic_usage_tracker.check_soft_warning(run.user_id, run_id)
+            if warning:
+                await agent_sse_channel.publish(run.user_id, "budget_warning", warning)
+
         tools_used = ", ".join(tc["name"] for tc in tool_calls) if tool_calls else "none"
         response_preview = content[:150] if content else "(no text)"
         app_logger.info(
@@ -265,15 +297,16 @@ class AgentManager:
                 await claude_managed_agent_client.send_interrupt(_anthropic_client, run.ma_session_id)
             except Exception as e:
                 app_logger.warning(f"Interrupt failed for MA session {run.ma_session_id}: {e}")
-        return run.model_dump()
+        return run.model_dump(exclude=self._RUN_EXCLUDE)
 
     async def list_runs(
         self, user_id: str, status: Optional[str] = None, limit: int = 20
     ) -> List[Dict[str, Any]]:
         runs = await agent_runs_dao.list_by_user(user_id, status=status, limit=limit)
-        return [r.model_dump() for r in runs]
+        return [r.model_dump(exclude=self._RUN_EXCLUDE) for r in runs]
 
-    async def recover_on_startup(self) -> int:
+    async def mark_active_runs_interrupted(self) -> int:
+        """Mark all running/review_pending runs as interrupted. Used at startup and shutdown."""
         count = await agent_runs_dao.mark_interrupted_on_startup()
         if count > 0:
             app_logger.warning(f"Marked {count} runs as interrupted")

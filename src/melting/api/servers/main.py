@@ -92,7 +92,7 @@ async def lifespan(app: FastAPI):
             # Initialize agent system (must run AFTER MCP tools are registered)
             from melting.core.agent.agent_manager import agent_manager
 
-            await agent_manager.recover_on_startup()
+            await agent_manager.mark_active_runs_interrupted()
 
             anthropic_api_key = os.getenv("ANTHROPIC_API_KEY")
             if anthropic_api_key:
@@ -102,9 +102,8 @@ async def lifespan(app: FastAPI):
                     from melting.core.agent import claude_managed_agent_client
 
                     anthropic_client = anthropic.AsyncAnthropic(api_key=anthropic_api_key)
-                    agent_manager.set_client(anthropic_client)
-
                     await claude_managed_agent_client.ensure_startup(anthropic_client)
+                    agent_manager.set_client(anthropic_client)
 
                     app_logger.info("Agent system initialized")
                 except Exception as e:
@@ -132,7 +131,7 @@ async def lifespan(app: FastAPI):
 
         try:
             from melting.core.agent.agent_manager import agent_manager
-            count = await agent_manager.recover_on_startup()
+            count = await agent_manager.mark_active_runs_interrupted()
             if count and count > 0:
                 app_logger.info(f"Marked {count} active runs as interrupted on shutdown")
         except Exception as e:

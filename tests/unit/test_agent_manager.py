@@ -15,8 +15,18 @@ from melting.core.exceptions import ResourceNotFoundException, ValidationExcepti
 pytestmark = pytest.mark.unit
 
 
+def _make_mock(defaults, overrides):
+    defaults.update(overrides)
+    mock = MagicMock(**defaults)
+    mock.model_dump.side_effect = lambda exclude=None: {
+        k: v for k, v in defaults.items()
+        if exclude is None or k not in exclude
+    }
+    return mock
+
+
 def _make_session(**overrides):
-    defaults = dict(
+    return _make_mock(dict(
         id="session-1",
         user_id="user-1",
         title=None,
@@ -26,15 +36,11 @@ def _make_session(**overrides):
         ma_session_id=None,
         created_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
         updated_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
-    )
-    defaults.update(overrides)
-    mock = MagicMock(**defaults)
-    mock.model_dump.return_value = dict(defaults)
-    return mock
+    ), overrides)
 
 
 def _make_run(**overrides):
-    defaults = dict(
+    return _make_mock(dict(
         id="run-1",
         user_id="user-1",
         session_id="session-1",
@@ -50,25 +56,17 @@ def _make_run(**overrides):
         started_at=None,
         completed_at=None,
         error=None,
-    )
-    defaults.update(overrides)
-    mock = MagicMock(**defaults)
-    mock.model_dump.return_value = dict(defaults)
-    return mock
+    ), overrides)
 
 
 def _make_message(**overrides):
-    defaults = dict(
+    return _make_mock(dict(
         id="msg-1",
         session_id="session-1",
         role="user",
         content="Hello",
         agent_run_id=None,
-    )
-    defaults.update(overrides)
-    mock = MagicMock(**defaults)
-    mock.model_dump.return_value = dict(defaults)
-    return mock
+    ), overrides)
 
 
 @pytest.fixture
@@ -79,6 +77,8 @@ def mock_deps():
         patch("melting.core.agent.agent_manager.agent_runs_dao") as mock_runs,
         patch("melting.core.agent.agent_manager.claude_managed_agent_client") as mock_client,
         patch("melting.core.agent.agent_manager.agent_stream") as mock_stream,
+        patch("melting.core.agent.agent_manager.anthropic_usage_tracker") as mock_usage,
+        patch("melting.core.agent.agent_manager.agent_sse_channel") as mock_sse,
     ):
         mock_sessions.create = AsyncMock()
         mock_sessions.get_by_id = AsyncMock(return_value=None)
@@ -104,13 +104,23 @@ def mock_deps():
         mock_stream.run_turn = AsyncMock()
         mock_stream.mark_run_cancelled = MagicMock()
 
-        yield {
-            "sessions": mock_sessions,
-            "messages": mock_messages,
-            "runs": mock_runs,
-            "client": mock_client,
-            "stream": mock_stream,
-        }
+        mock_usage.check_quota_available = AsyncMock(return_value=True)
+        mock_usage.track_usage = AsyncMock()
+        mock_usage.check_soft_warning = AsyncMock(return_value=None)
+
+        mock_sse.publish = AsyncMock()
+
+        # Set module-level _anthropic_client so send_message doesn't reject
+        with patch("melting.core.agent.agent_manager._anthropic_client", new=MagicMock()):
+            yield {
+                "sessions": mock_sessions,
+                "messages": mock_messages,
+                "runs": mock_runs,
+                "client": mock_client,
+                "stream": mock_stream,
+                "usage": mock_usage,
+                "sse": mock_sse,
+            }
 
 
 @pytest.fixture
@@ -587,19 +597,19 @@ async def test_cancel_run_updates_status_to_cancelled(manager, mock_deps):
 
 
 @pytest.mark.asyncio
-async def test_recover_on_startup_calls_mark_interrupted(manager, mock_deps):
+async def test_mark_active_runs_interrupted_calls_mark_interrupted(manager, mock_deps):
     mock_deps["runs"].mark_interrupted_on_startup.return_value = 3
 
-    await manager.recover_on_startup()
+    await manager.mark_active_runs_interrupted()
 
     mock_deps["runs"].mark_interrupted_on_startup.assert_awaited_once_with()
 
 
 @pytest.mark.asyncio
-async def test_recover_on_startup_no_runs_to_recover(manager, mock_deps):
+async def test_mark_active_runs_interrupted_no_runs_to_recover(manager, mock_deps):
     mock_deps["runs"].mark_interrupted_on_startup.return_value = 0
 
-    await manager.recover_on_startup()
+    await manager.mark_active_runs_interrupted()
 
     mock_deps["runs"].mark_interrupted_on_startup.assert_awaited_once_with()
 

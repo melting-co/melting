@@ -1,9 +1,9 @@
 """Chat API routes — agent chat sessions and messages."""
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from melting.api.response_handler import handle_exceptions
 from melting.core.agent.agent_manager import agent_manager
@@ -12,14 +12,38 @@ from melting.core.auth.user_context import get_current_user
 
 router = APIRouter()
 
+ALLOWED_MODELS = {"claude-sonnet-4-6", "claude-haiku-4-5"}
+ALLOWED_SESSION_STATUSES = {"active", "archived"}
+
 
 class CreateChatSessionRequest(BaseModel):
     model: Optional[str] = None
+
+    @field_validator("model")
+    @classmethod
+    def validate_model(cls, v):
+        if v is not None and v not in ALLOWED_MODELS:
+            raise ValueError(f"model must be one of: {', '.join(sorted(ALLOWED_MODELS))}")
+        return v
 
 
 class UpdateChatSessionRequest(BaseModel):
     title: Optional[str] = None
     status: Optional[str] = None
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, v):
+        if v is not None and len(v) > 200:
+            raise ValueError("title must be 200 characters or fewer")
+        return v
+
+    @field_validator("status")
+    @classmethod
+    def validate_status(cls, v):
+        if v is not None and v not in ALLOWED_SESSION_STATUSES:
+            raise ValueError(f"status must be one of: {', '.join(sorted(ALLOWED_SESSION_STATUSES))}")
+        return v
 
 
 class SendMessageRequest(BaseModel):
