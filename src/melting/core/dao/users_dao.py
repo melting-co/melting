@@ -651,11 +651,28 @@ class UsersDAO(BaseDAO):
                 "SELECT credit_balance_cents FROM users WHERE id = $1",
                 user_id,
             )
-            if not row:
-                raise ValidationException("User not found")
             return row["credit_balance_cents"]
 
         return await self._execute_query(query, "Failed to get credit balance")
+
+    async def get_credit_summary(self, user_id: str) -> dict:
+        """Get credit balance and total agent spend in a single query."""
+        async def query(conn):
+            row = await conn.fetchrow(
+                """SELECT u.credit_balance_cents,
+                          COALESCE(SUM(ar.total_cost_cents), 0)::INTEGER AS total_spent_cents
+                   FROM users u
+                   LEFT JOIN agent_runs ar ON ar.user_id = u.id
+                   WHERE u.id = $1
+                   GROUP BY u.credit_balance_cents""",
+                user_id,
+            )
+            return {
+                "credit_balance_cents": row["credit_balance_cents"],
+                "total_spent_cents": int(round(float(row["total_spent_cents"]))),
+            }
+
+        return await self._execute_query(query, "Failed to get credit summary")
 
     async def deduct_credits(self, user_id: str, amount_cents: int) -> int:
         """Deduct credits from user balance. Returns new balance.
@@ -672,8 +689,6 @@ class UsersDAO(BaseDAO):
                 amount_cents,
                 user_id,
             )
-            if not row:
-                raise ValidationException("User not found")
             return row["credit_balance_cents"]
 
         return await self._execute_query(query, "Failed to deduct credits")
@@ -690,8 +705,6 @@ class UsersDAO(BaseDAO):
                 balance_cents,
                 user_id,
             )
-            if not row:
-                raise ValidationException("User not found")
             return row["credit_balance_cents"]
 
         return await self._execute_query(query, "Failed to adjust credits")

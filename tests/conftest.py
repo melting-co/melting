@@ -97,6 +97,9 @@ async def clean_database():
                 jobs,
                 companies,
                 applications,
+                chat_messages,
+                agent_runs,
+                chat_sessions,
                 users
             CASCADE
         """)

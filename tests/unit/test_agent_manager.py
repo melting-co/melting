@@ -75,6 +75,7 @@ def mock_deps():
         patch("melting.core.agent.agent_manager.chat_sessions_dao") as mock_sessions,
         patch("melting.core.agent.agent_manager.chat_messages_dao") as mock_messages,
         patch("melting.core.agent.agent_manager.agent_runs_dao") as mock_runs,
+        patch("melting.core.agent.agent_manager.users_dao") as mock_users,
         patch("melting.core.agent.agent_manager.claude_managed_agent_client") as mock_client,
         patch("melting.core.agent.agent_manager.agent_stream") as mock_stream,
         patch("melting.core.agent.agent_manager.anthropic_usage_tracker") as mock_usage,
@@ -110,12 +111,18 @@ def mock_deps():
 
         mock_sse.publish = AsyncMock()
 
+        # Default mock user with positive credit balance (credit check passes)
+        mock_user = MagicMock(is_admin=False, credit_balance_cents=500, email="user@example.com")
+        mock_users.get_by_id = AsyncMock(return_value=mock_user)
+        mock_users.deduct_credits = AsyncMock(return_value=400)
+
         # Set module-level _anthropic_client so send_message doesn't reject
         with patch("melting.core.agent.agent_manager._anthropic_client", new=MagicMock()):
             yield {
                 "sessions": mock_sessions,
                 "messages": mock_messages,
                 "runs": mock_runs,
+                "users": mock_users,
                 "client": mock_client,
                 "stream": mock_stream,
                 "usage": mock_usage,

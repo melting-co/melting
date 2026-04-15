@@ -509,15 +509,7 @@ class UserManager:
 
     async def get_credits(self, user_id: str) -> Dict[str, Any]:
         """Get user's credit balance and total agent spend."""
-        from melting.core.dao.agent_runs_dao import agent_runs_dao
-
-        balance = await users_dao.get_credit_balance(user_id)
-        total_spent = await agent_runs_dao.get_total_cost_for_user(user_id)
-
-        return {
-            "credit_balance_cents": balance,
-            "total_spent_cents": total_spent,
-        }
+        return await users_dao.get_credit_summary(user_id)
 
     def _get_file_extension(self, filename: str) -> str:
         """Extract lowercase file extension from filename."""
