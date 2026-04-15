@@ -15,8 +15,7 @@ import { EmptyState } from './EmptyState';
 import { MessageList } from './chat/MessageList';
 import { ChatInput } from './chat/ChatInput';
 import { ModelToggle } from './chat/ModelToggle';
-import { Loader2, Square } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Square } from 'lucide-react';
 
 export function ChatPanel() {
   const { activeTabId, tabs, messages, sendMessage, createSession, stopSession } = useAgentSession();
@@ -108,21 +107,17 @@ function InputBar({
   modelLocked,
 }: InputBarProps) {
   return (
-    <div className="shrink-0 border-t border-border bg-surface px-4 py-3">
+    <div className="shrink-0 border-t border-border bg-surface px-4 pr-16 py-3">
       {isRunning && (
-        <div className="mb-2 flex items-center gap-2 text-xs text-accent">
-          <Loader2 className="h-3 w-3 animate-spin" />
-          <span>Agent is working...</span>
-          <Button
+        <div className="mb-2 flex items-center justify-center">
+          <button
             type="button"
-            variant="ghost"
-            size="sm"
             onClick={onStop}
-            className="ml-auto h-6 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+            className="flex items-center gap-2 rounded-full border border-border bg-surface-raised px-4 py-1.5 text-xs font-medium text-foreground shadow-sm transition-colors hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-400"
           >
-            <Square className="h-3 w-3" />
-            Stop
-          </Button>
+            <Square className="h-3 w-3 fill-current" />
+            Cancel
+          </button>
         </div>
       )}
       <div className="flex items-end gap-2">
@@ -132,7 +127,9 @@ function InputBar({
             disabled={disabled}
           />
         </div>
-        <ModelToggle value={selectedModel} onChange={onModelChange} disabled={modelLocked} />
+        {!modelLocked && (
+          <ModelToggle value={selectedModel} onChange={onModelChange} disabled={false} />
+        )}
       </div>
     </div>
   );

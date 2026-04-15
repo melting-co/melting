@@ -1,14 +1,26 @@
+import { useState } from 'react';
 import { AgentSessionProvider } from '@/contexts/AgentSessionContext';
-import { TabBar } from '@/components/studio/TabBar';
+import { SessionSidebar } from '@/components/studio/SessionSidebar';
 import { ChatPanel } from '@/components/studio/ChatPanel';
 
 export function StudioPage() {
   return (
     <AgentSessionProvider>
-      <div className="flex h-[calc(100vh-57px)] flex-col overflow-hidden">
-        <TabBar />
-        <ChatPanel />
-      </div>
+      <StudioLayout />
     </AgentSessionProvider>
+  );
+}
+
+function StudioLayout() {
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  return (
+    <div className="flex h-full overflow-hidden">
+      <SessionSidebar
+        collapsed={sidebarCollapsed}
+        onToggle={() => setSidebarCollapsed((v) => !v)}
+      />
+      <ChatPanel />
+    </div>
   );
 }

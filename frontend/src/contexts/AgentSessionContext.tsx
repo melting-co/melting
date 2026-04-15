@@ -90,6 +90,7 @@ interface AgentSessionContextType extends AgentSessionState {
   // Data loading
   loadSession: (sessionId: string) => Promise<void>;
   createSession: (model?: string) => Promise<ChatSession>;
+  deleteSession: (sessionId: string) => Promise<void>;
   recentSessions: ChatSession[];
   isLoadingSessions: boolean;
   refetchSessions: () => Promise<void>;
@@ -268,6 +269,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
     sessions: recentSessions,
     isLoading: isLoadingSessions,
     createSession: createSessionApi,
+    deleteSession: deleteSessionApi,
     refetch: refetchSessions,
   } = useChatSessions();
 
@@ -599,6 +601,20 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
     [createSessionApi]
   );
 
+  const deleteSession = useCallback(
+    async (sessionId: string): Promise<void> => {
+      closeTab(sessionId);
+      try {
+        await deleteSessionApi(sessionId);
+      } catch {
+        // API returns 204 No Content — response parsing may fail.
+        // Refetch to ensure sidebar is in sync with backend.
+      }
+      await refetchSessions();
+    },
+    [closeTab, deleteSessionApi, refetchSessions]
+  );
+
   const sendMessage = useCallback(
     async (
       sessionId: string,
@@ -670,32 +686,30 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
       // Immediately update UI — no waiting for SSE round-trip
       dispatch({ type: 'SET_TAB_RUNNING', sessionId, isRunning: false });
 
-      // Save any partial streamed text as a message so it's not lost
-      const streamedContent = streamingTextRef.current[sessionId];
-      if (streamedContent) {
-        const inlineChips = inlineToolChipsRef.current[sessionId] ?? [];
-        const toolResults = inlineChips.map((chip) => ({
-          id: chip.id,
-          name: chip.toolName,
-          summary: chip.label,
-        }));
+      // Save partial streamed text (if any) and mark the message as cancelled
+      const streamedContent = streamingTextRef.current[sessionId] ?? '';
+      const inlineChips = inlineToolChipsRef.current[sessionId] ?? [];
+      const toolResults = inlineChips.map((chip) => ({
+        id: chip.id,
+        name: chip.toolName,
+        summary: chip.label,
+      }));
 
-        const partialMessage: ChatMessage = {
-          id: `cancelled-${runId ?? Date.now()}`,
-          session_id: sessionId,
-          agent_run_id: runId ?? null,
-          role: 'assistant',
-          content: streamedContent,
-          tool_calls: null,
-          tool_results: toolResults.length > 0 ? toolResults : null,
-          model: null,
-          input_tokens: null,
-          output_tokens: null,
-          cost_cents: null,
-          created_at: new Date().toISOString(),
-        };
-        dispatch({ type: 'APPEND_MESSAGE', sessionId, message: partialMessage });
-      }
+      const partialMessage: ChatMessage = {
+        id: `cancelled-${runId ?? Date.now()}`,
+        session_id: sessionId,
+        agent_run_id: runId ?? null,
+        role: 'assistant',
+        content: streamedContent,
+        tool_calls: null,
+        tool_results: toolResults.length > 0 ? toolResults : null,
+        model: null,
+        input_tokens: null,
+        output_tokens: null,
+        cost_cents: null,
+        created_at: new Date().toISOString(),
+      };
+      dispatch({ type: 'APPEND_MESSAGE', sessionId, message: partialMessage });
 
       // Clean up streaming state
       delete streamingTextRef.current[sessionId];
@@ -719,6 +733,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
         stopSession,
         loadSession,
         createSession,
+        deleteSession,
         recentSessions,
         isLoadingSessions,
         refetchSessions,

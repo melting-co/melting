@@ -15,34 +15,57 @@ export function ModelToggle({ value = SMART_MODEL, onChange, disabled }: ModelTo
       "flex items-center rounded-md border border-border bg-elevated p-0.5 text-sm",
       disabled && "opacity-50"
     )}>
-      <button
-        type="button"
+      <ToggleButton
+        label="Fast"
+        hint="Haiku — quick lookups and simple tasks"
+        active={value === FAST_MODEL}
         disabled={disabled}
         onClick={() => onChange(FAST_MODEL)}
-        className={cn(
-          'rounded px-2.5 py-1 text-xs font-medium transition-colors',
-          value === FAST_MODEL
-            ? 'bg-surface text-foreground shadow-sm'
-            : 'text-muted-foreground hover:text-foreground',
-          disabled && 'cursor-not-allowed'
-        )}
-      >
-        Fast
-      </button>
+      />
+      <ToggleButton
+        label="Smart"
+        hint="Sonnet — research, applications, and complex workflows"
+        active={value === SMART_MODEL}
+        disabled={disabled}
+        onClick={() => onChange(SMART_MODEL)}
+      />
+    </div>
+  );
+}
+
+function ToggleButton({
+  label,
+  hint,
+  active,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  hint: string;
+  active: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <div className="relative group">
       <button
         type="button"
         disabled={disabled}
-        onClick={() => onChange(SMART_MODEL)}
+        onClick={onClick}
         className={cn(
           'rounded px-2.5 py-1 text-xs font-medium transition-colors',
-          value === SMART_MODEL
+          active
             ? 'bg-surface text-foreground shadow-sm'
             : 'text-muted-foreground hover:text-foreground',
           disabled && 'cursor-not-allowed'
         )}
       >
-        Smart
+        {label}
       </button>
+      <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap rounded-md bg-foreground px-2.5 py-1.5 text-[11px] text-background shadow-lg">
+        {hint}
+        <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-foreground" />
+      </div>
     </div>
   );
 }

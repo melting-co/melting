@@ -1,3 +1,4 @@
+import { Square } from 'lucide-react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import DOMPurify from 'dompurify';
@@ -29,10 +30,19 @@ function groupToolResults(results: NonNullable<ChatMessage['tool_results']>) {
   return Array.from(counts.entries()).map(([label, count]) => ({ label, count }));
 }
 
+// Strip Anthropic SDK repr strings that leak when a run is interrupted
+const MANAGED_AGENT_REPR_RE = /\[BetaManagedAgents\w+\(.*?\)\]/g;
+
+function cleanContent(raw: string): string {
+  return raw.replace(MANAGED_AGENT_REPR_RE, '').trim();
+}
+
 export function AssistantMessage({ message, className }: AssistantMessageProps) {
-  const safeContent = message.content
+  const rawContent = message.content
     ? DOMPurify.sanitize(message.content)
     : '';
+  const safeContent = cleanContent(rawContent);
+  const isCancelled = message.id.startsWith('cancelled-');
 
   return (
     <div className={cn('flex flex-col gap-2', className)}>
@@ -43,11 +53,17 @@ export function AssistantMessage({ message, className }: AssistantMessageProps) 
           </ReactMarkdown>
         </div>
       )}
-      {message.tool_results && message.tool_results.length > 0 && (
+      {!isCancelled && message.tool_results && message.tool_results.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {groupToolResults(message.tool_results).map(({ label, count }) => (
             <InlineToolChip key={label} label={label} count={count} />
           ))}
+        </div>
+      )}
+      {isCancelled && (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-1">
+          <Square className="h-3 w-3 fill-current" />
+          <span>Stopped</span>
         </div>
       )}
     </div>

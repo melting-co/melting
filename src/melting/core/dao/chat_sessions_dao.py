@@ -54,15 +54,24 @@ class ChatSessionsDAO(BaseDAO):
         limit: int = 20,
         offset: int = 0,
     ) -> List[ChatSession]:
-        """List chat sessions for a user, ordered by updated_at DESC."""
+        """List chat sessions for a user, ordered by updated_at DESC.
+
+        Includes last_message_preview: truncated content of the most recent
+        assistant message (or user message if no assistant reply yet).
+        """
 
         async def query(conn):
             if status is not None:
                 rows = await conn.fetch(
                     """
-                    SELECT * FROM chat_sessions
-                    WHERE user_id = $1 AND status = $2
-                    ORDER BY updated_at DESC
+                    SELECT cs.*, (
+                        SELECT LEFT(content, 120) FROM chat_messages
+                        WHERE session_id = cs.id AND role = 'assistant' AND content IS NOT NULL
+                        ORDER BY created_at DESC LIMIT 1
+                    ) AS last_message_preview
+                    FROM chat_sessions cs
+                    WHERE cs.user_id = $1 AND cs.status = $2
+                    ORDER BY cs.updated_at DESC
                     LIMIT $3 OFFSET $4
                     """,
                     user_id,
@@ -73,9 +82,14 @@ class ChatSessionsDAO(BaseDAO):
             else:
                 rows = await conn.fetch(
                     """
-                    SELECT * FROM chat_sessions
-                    WHERE user_id = $1
-                    ORDER BY updated_at DESC
+                    SELECT cs.*, (
+                        SELECT LEFT(content, 120) FROM chat_messages
+                        WHERE session_id = cs.id AND role = 'assistant' AND content IS NOT NULL
+                        ORDER BY created_at DESC LIMIT 1
+                    ) AS last_message_preview
+                    FROM chat_sessions cs
+                    WHERE cs.user_id = $1
+                    ORDER BY cs.updated_at DESC
                     LIMIT $2 OFFSET $3
                     """,
                     user_id,
