@@ -4,7 +4,12 @@ import asyncio
 
 import pytest
 
-from melting.infra.agent_sse import AgentSSEChannel, AgentSSEState
+from melting.infra.agent_sse import (
+    CACHED_RUN_TTL_SECONDS,
+    MAX_SUBSCRIBERS_PER_USER,
+    AgentSSEChannel,
+    AgentSSEState,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -94,6 +99,40 @@ class TestAgentSSEState:
     def test_remove_nonexistent_subscriber_is_noop(self):
         state = AgentSSEState()
         state.remove_subscriber("nonexistent")
+
+    def test_cache_event_tracks_timestamp(self):
+        state = AgentSSEState()
+        state.cache_event("run-1", "text_delta", {"run_id": "run-1", "content": "hi"})
+        assert "run-1" in state.cached_events_updated
+
+    def test_clear_run_cache_removes_timestamp(self):
+        state = AgentSSEState()
+        state.cache_event("run-1", "text_delta", {"run_id": "run-1", "content": "hi"})
+        state.clear_run_cache("run-1")
+        assert "run-1" not in state.cached_events_updated
+
+    def test_cleanup_expired_runs_removes_old_entries(self):
+        state = AgentSSEState()
+        state.cache_event("run-old", "text_delta", {"run_id": "run-old", "content": "a"})
+        state.cache_event("run-new", "text_delta", {"run_id": "run-new", "content": "b"})
+        # Age run-old past TTL
+        state.cached_events_updated["run-old"] = 0
+
+        expired = state.cleanup_expired_runs()
+
+        assert expired == 1
+        assert "run-old" not in state.cached_events
+        assert "run-old" not in state.cached_events_updated
+        assert "run-new" in state.cached_events
+
+    def test_cleanup_expired_runs_noop_when_fresh(self):
+        state = AgentSSEState()
+        state.cache_event("run-1", "text_delta", {"run_id": "run-1", "content": "a"})
+
+        expired = state.cleanup_expired_runs()
+
+        assert expired == 0
+        assert "run-1" in state.cached_events
 
 
 class TestAgentSSEChannel:
@@ -232,6 +271,57 @@ class TestAgentSSEChannel:
         e2 = await q2.get()
         assert e1 == e2
         assert e1[1]["content"] == "hi"
+
+    @pytest.mark.asyncio
+    async def test_cleanup_stale_sweeps_expired_run_caches(self):
+        """Active user states should have expired run caches cleaned up."""
+        channel = AgentSSEChannel()
+        state = channel._get_state("user-1")
+        # Add a subscriber so the state itself doesn't get removed
+        state.add_subscriber()
+        state.cache_event("run-old", "text_delta", {"run_id": "run-old", "content": "a"})
+        state.cache_event("run-new", "text_delta", {"run_id": "run-new", "content": "b"})
+        # Age run-old past TTL
+        state.cached_events_updated["run-old"] = 0
+
+        channel._cleanup_stale()
+
+        assert "user-1" in channel._states  # State kept (has subscriber)
+        assert "run-old" not in state.cached_events
+        assert "run-new" in state.cached_events
+
+    def test_connection_limit_rejects_at_max(self):
+        """Reject new SSE connections when user hits the limit."""
+        channel = AgentSSEChannel()
+        state = channel._get_state("user-1")
+        for _ in range(MAX_SUBSCRIBERS_PER_USER):
+            state.add_subscriber()
+
+        from unittest.mock import MagicMock
+
+        mock_request = MagicMock()
+        response = channel.create_response("user-1", mock_request)
+
+        from fastapi.responses import JSONResponse
+
+        assert isinstance(response, JSONResponse)
+        assert response.status_code == 429
+
+    def test_connection_limit_allows_below_max(self):
+        """Allow new SSE connections when below the limit."""
+        channel = AgentSSEChannel()
+        state = channel._get_state("user-1")
+        for _ in range(MAX_SUBSCRIBERS_PER_USER - 1):
+            state.add_subscriber()
+
+        from unittest.mock import MagicMock
+
+        mock_request = MagicMock()
+        response = channel.create_response("user-1", mock_request)
+
+        from fastapi.responses import StreamingResponse
+
+        assert isinstance(response, StreamingResponse)
 
     @pytest.mark.asyncio
     async def test_publish_raises_on_missing_run_id(self):

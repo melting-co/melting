@@ -6,6 +6,7 @@ publishes SSE events, and calls lifecycle callbacks on completion.
 
 from typing import Any, Callable, Dict
 
+from melting.core.agent.claude_managed_agent_client import _read_limiter, _write_limiter
 from melting.core.agent.tool_handlers import handle_custom_tool
 from melting.infra.agent_sse import agent_sse_channel
 from melting.infra.logging import app_logger
@@ -42,8 +43,10 @@ async def run_turn(
     collected_tool_results: list[dict] = []
 
     try:
+        await _read_limiter.acquire()
         stream_cm = await client.beta.sessions.events.stream(ma_session_id)
         async with stream_cm as stream:
+            await _write_limiter.acquire()
             await client.beta.sessions.events.send(
                 ma_session_id,
                 events=[{
@@ -111,6 +114,7 @@ async def run_turn(
 
                         if run_id in _cancelled_runs:
                             app_logger.info(f"[Agent] Skipped custom tool ({run_id[:8]}): {tool_name} (cancelled)")
+                            await _write_limiter.acquire()
                             await client.beta.sessions.events.send(
                                 ma_session_id,
                                 events=[{
@@ -141,6 +145,7 @@ async def run_turn(
 
                         app_logger.info(f"[Agent] Custom tool result ({run_id[:8]}): {tool_name}")
                         app_logger.debug(f"[Agent] Custom tool result data ({run_id[:8]}): {result[:150]}")
+                        await _write_limiter.acquire()
                         await client.beta.sessions.events.send(
                             ma_session_id,
                             events=[{
@@ -173,8 +178,13 @@ async def run_turn(
                             total_input_tokens += input_tokens
                             total_output_tokens += output_tokens
 
-                            input_price, output_price = _MODEL_PRICING[model]
-                            cost = (input_tokens * input_price / 1_000_000) + (output_tokens * output_price / 1_000_000)
+                            pricing = _MODEL_PRICING.get(model)
+                            if pricing is None:
+                                app_logger.error(f"[Agent] Unknown model for pricing: {model}")
+                                cost = 0.0
+                            else:
+                                input_price, output_price = pricing
+                                cost = (input_tokens * input_price / 1_000_000) + (output_tokens * output_price / 1_000_000)
                             total_cost_cents += cost * 100
 
                             await agent_sse_channel.publish(user_id, "usage", {

@@ -16,13 +16,15 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
 from fastapi import Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from melting.infra.logging import app_logger
 
 STALE_STATE_TTL_SECONDS = 300  # 5 minutes
 MAX_CACHED_EVENTS_PER_RUN = 5  # Cache last N events per run for reconnection
+CACHED_RUN_TTL_SECONDS = 600  # 10 minutes — evict stale run caches even without done/error
 KEEPALIVE_INTERVAL_SECONDS = 15
+MAX_SUBSCRIBERS_PER_USER = 5  # Hard cap on concurrent SSE connections per user
 
 
 @dataclass
@@ -33,6 +35,8 @@ class AgentSSEState:
     subscribers: Dict[str, asyncio.Queue] = field(default_factory=dict)
     # Cache recent events per run_id for late-connecting clients
     cached_events: Dict[str, List[Tuple[str, dict]]] = field(default_factory=dict)
+    # Track when each run's cache was last updated
+    cached_events_updated: Dict[str, float] = field(default_factory=dict)
     last_activity: float = field(default_factory=time.time)
     created_at: float = field(default_factory=time.time)
 
@@ -52,7 +56,9 @@ class AgentSSEState:
         self.cached_events[run_id].append((event_type, data))
         if len(self.cached_events[run_id]) > MAX_CACHED_EVENTS_PER_RUN:
             self.cached_events[run_id] = self.cached_events[run_id][-MAX_CACHED_EVENTS_PER_RUN:]
-        self.last_activity = time.time()
+        now = time.time()
+        self.cached_events_updated[run_id] = now
+        self.last_activity = now
 
     def get_cached_events(self, run_id: Optional[str] = None) -> List[Tuple[str, dict]]:
         """Get cached events, optionally filtered by run_id."""
@@ -66,6 +72,20 @@ class AgentSSEState:
     def clear_run_cache(self, run_id: str) -> None:
         """Clear cached events for a completed/failed run."""
         self.cached_events.pop(run_id, None)
+        self.cached_events_updated.pop(run_id, None)
+
+    def cleanup_expired_runs(self) -> int:
+        """Remove cached events for runs that haven't been updated within TTL."""
+        now = time.time()
+        expired = [
+            run_id
+            for run_id, updated_at in self.cached_events_updated.items()
+            if (now - updated_at) > CACHED_RUN_TTL_SECONDS
+        ]
+        for run_id in expired:
+            self.cached_events.pop(run_id, None)
+            self.cached_events_updated.pop(run_id, None)
+        return len(expired)
 
 
 class AgentSSEChannel:
@@ -90,7 +110,7 @@ class AgentSSEChannel:
         return self._states[user_id]
 
     def _cleanup_stale(self) -> None:
-        """Remove states with no subscribers that have been idle past TTL."""
+        """Remove stale states and expired run caches."""
         now = time.time()
         stale_keys = [
             k for k, v in self._states.items()
@@ -99,6 +119,12 @@ class AgentSSEChannel:
         for k in stale_keys:
             del self._states[k]
             app_logger.debug(f"Cleaned up stale AgentSSE state for user {k}")
+
+        # Clean expired run caches in active states
+        for user_id, state in self._states.items():
+            expired = state.cleanup_expired_runs()
+            if expired:
+                app_logger.debug(f"Cleaned up {expired} expired run cache(s) for user {user_id}")
 
     async def publish(self, user_id: str, event_type: str, data: dict) -> None:
         """Publish an event to ALL active SSE connections for this user."""
@@ -120,8 +146,18 @@ class AgentSSEChannel:
             f"for user {user_id}, run {run_id}"
         )
 
-    def create_response(self, user_id: str, request: Request) -> StreamingResponse:
+    def create_response(self, user_id: str, request: Request) -> StreamingResponse | JSONResponse:
         """Create multiplexed SSE StreamingResponse for a user."""
+        state = self._get_state(user_id)
+        if len(state.subscribers) >= MAX_SUBSCRIBERS_PER_USER:
+            app_logger.warning(
+                f"AgentSSE connection rejected for user {user_id}: "
+                f"{len(state.subscribers)} active connections (limit {MAX_SUBSCRIBERS_PER_USER})"
+            )
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Too many active SSE connections"},
+            )
 
         async def event_generator():
             self._cleanup_stale()
