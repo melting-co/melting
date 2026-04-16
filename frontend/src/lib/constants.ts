@@ -258,6 +258,7 @@ export const API_ENDPOINTS = {
     AGENT_SPEND: '/api/admin/agent-spend',
     AGENT_SPEND_USER: (id: string) => `/api/admin/agent-spend/${id}`,
     SET_CREDITS: (id: string) => `/api/admin/users/${id}/credits`,
+    PLATFORM_CREDITS: '/api/admin/credits/platform',
   },
 
   // ==========================================================================

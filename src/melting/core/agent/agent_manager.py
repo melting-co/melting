@@ -122,7 +122,8 @@ class AgentManager:
             role="user",
             content=content,
         )
-        app_logger.info(f"[Agent] User message ({session_id[:8]}): {content[:100]}")
+        app_logger.info(f"[Agent] User message ({session_id[:8]})")
+        app_logger.debug(f"[Agent] User message content ({session_id[:8]}): {content[:100]}")
 
         if not session.title:
             title = content[:50] + ("..." if len(content) > 50 else "")
@@ -290,11 +291,12 @@ class AgentManager:
                 )
 
         tools_used = ", ".join(tc["name"] for tc in tool_calls) if tool_calls else "none"
-        response_preview = content[:150] if content else "(no text)"
         app_logger.info(
             f"[Agent] Response ({run.session_id[:8] if run.session_id else 'no-session'}): tools=[{tools_used}] "
-            f"{usage['input_tokens']}in/{usage['output_tokens']}out tokens — {response_preview}"
+            f"{usage['input_tokens']}in/{usage['output_tokens']}out tokens"
         )
+        response_preview = content[:150] if content else "(no text)"
+        app_logger.debug(f"[Agent] Response content ({run.session_id[:8] if run.session_id else 'no-session'}): {response_preview}")
 
     async def _on_run_error(self, run_id: str, error: str) -> None:
         """Callback when a run errors. Updates run to failed, clears MA session."""

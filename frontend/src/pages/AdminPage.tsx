@@ -1267,7 +1267,7 @@ function GmailRequestsTab() {
 // =============================================================================
 
 function AgentSpendTab() {
-  const { spendSummary, isLoading, error, refetch, getUserSpend, setCredits, isUpdating } =
+  const { spendSummary, platformCredits, isLoading, error, refetch, getUserSpend, setCredits, setPlatformCredits, isUpdating } =
     useAdminAgentSpend();
   const [expandedUser, setExpandedUser] = useState<string | null>(null);
   const [userDetail, setUserDetail] = useState<AgentSpendDetail | null>(null);
@@ -1291,6 +1291,15 @@ function AgentSpendTab() {
     await setCredits(userId, cents);
   };
 
+  const handleSetPlatformCredits = async () => {
+    const current = platformCredits?.balance_cents ?? 0;
+    const input = prompt(`Set platform credit balance (in cents).\nCurrent: ${current} (${formatCentsToDollars(current)}):`);
+    if (input === null) return;
+    const cents = parseInt(input, 10);
+    if (isNaN(cents) || cents < 0) return;
+    await setPlatformCredits(cents);
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-16">
@@ -1311,8 +1320,56 @@ function AgentSpendTab() {
     );
   }
 
+  const spent = platformCredits
+    ? platformCredits.initial_balance_cents - platformCredits.balance_cents
+    : 0;
+  const spentPct = platformCredits && platformCredits.initial_balance_cents > 0
+    ? Math.round((spent / platformCredits.initial_balance_cents) * 100)
+    : 0;
+
   return (
     <div className="space-y-4">
+      {platformCredits && (
+        <div className="rounded-lg border border-border bg-surface p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
+              Platform Wallet
+            </h3>
+            <Button variant="secondary" size="sm" onClick={handleSetPlatformCredits} disabled={isUpdating}>
+              Set Balance
+            </Button>
+          </div>
+          <div className="flex items-baseline gap-2 mb-3">
+            <span className="text-2xl font-semibold text-foreground">
+              {formatCentsToDollars(platformCredits.balance_cents)}
+            </span>
+            <span className="text-sm text-muted-foreground">
+              remaining of {formatCentsToDollars(platformCredits.initial_balance_cents)}
+            </span>
+          </div>
+          {platformCredits.initial_balance_cents > 0 && (
+            <div>
+              <div className="flex justify-between text-xs text-muted-foreground mb-1">
+                <span>{formatCentsToDollars(spent)} spent ({spentPct}%)</span>
+              </div>
+              <div className="w-full bg-elevated rounded-full h-2">
+                <div
+                  className={`h-2 rounded-full transition-all ${
+                    spentPct >= 90 ? 'bg-error' : spentPct >= 70 ? 'bg-warning' : 'bg-success'
+                  }`}
+                  style={{ width: `${Math.min(spentPct, 100)}%` }}
+                />
+              </div>
+            </div>
+          )}
+          {platformCredits.updated_at && (
+            <p className="text-xs text-muted-foreground mt-2">
+              Last updated: {new Date(platformCredits.updated_at).toLocaleString()}
+            </p>
+          )}
+        </div>
+      )}
+
       <div className="rounded-lg border border-border overflow-hidden">
         <table className="w-full">
           <thead className="bg-elevated">
