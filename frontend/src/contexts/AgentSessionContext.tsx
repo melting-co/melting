@@ -324,6 +324,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
   // Track sessions already being recovered to prevent redundant fetches
   // when multiple SSE events arrive before the first dispatch processes.
   const recoveringSessionsRef = useRef<Set<string>>(new Set());
+
   /**
    * Resolve session ID for an SSE event. Falls back to session_id from the
    * event payload (added so page reloads can route events without a local
