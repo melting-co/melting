@@ -311,6 +311,20 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
   const getSessionForRunRef = useRef(getSessionForRun);
   getSessionForRunRef.current = getSessionForRun;
 
+  const tabsRef = useRef(state.tabs);
+  tabsRef.current = state.tabs;
+
+  // Initialized below after fetchMessagesForSession is defined; kept current
+  // via a sync assignment after the useCallback.
+  const fetchMessagesRef = useRef<typeof fetchMessagesForSession>(null!);
+
+  // Initialized below after recoverActiveRuns is defined.
+  const recoverActiveRunsRef = useRef<() => void>(() => {});
+
+  // Track sessions already being recovered to prevent redundant fetches
+  // when multiple SSE events arrive before the first dispatch processes.
+  const recoveringSessionsRef = useRef<Set<string>>(new Set());
+
   /**
    * Resolve session ID for an SSE event. Falls back to session_id from the
    * event payload (added so page reloads can route events without a local
@@ -322,31 +336,27 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
     if (eventSessionId) {
       // Auto-register so subsequent events for this run route instantly
       runSessionMapRef.current[runId] = eventSessionId;
-      // Ensure the tab exists and shows as running
-      const tabs = tabsRef.current;
-      if (!tabs.some((t) => t.id === eventSessionId)) {
-        dispatch({ type: 'OPEN_TAB', sessionId: eventSessionId, title: 'Chat' });
-        fetchMessagesRef.current(eventSessionId);
-      }
-      const tab = tabs.find((t) => t.id === eventSessionId);
-      if (tab && !tab.isRunning) {
+
+      // Ensure the tab exists and shows as running. Only fetch messages
+      // once per session to avoid redundant requests from rapid events.
+      if (!recoveringSessionsRef.current.has(eventSessionId)) {
+        recoveringSessionsRef.current.add(eventSessionId);
+        const tabs = tabsRef.current;
+        if (!tabs.some((t) => t.id === eventSessionId)) {
+          dispatch({ type: 'OPEN_TAB', sessionId: eventSessionId, title: 'Chat' });
+          fetchMessagesRef.current(eventSessionId);
+        }
+        // Always dispatch SET_TAB_RUNNING — the stale tabs snapshot may not
+        // include the tab we just opened, so find() would miss it.
         dispatch({ type: 'SET_TAB_RUNNING', sessionId: eventSessionId, isRunning: true });
-        runStatusRef.current[eventSessionId] = { phase: 'thinking', tools: [] };
+        if (!runStatusRef.current[eventSessionId]) {
+          runStatusRef.current[eventSessionId] = { phase: 'thinking', tools: [] };
+        }
       }
       return eventSessionId;
     }
     return undefined;
   };
-
-  const tabsRef = useRef(state.tabs);
-  tabsRef.current = state.tabs;
-
-  // Initialized below after fetchMessagesForSession is defined; kept current
-  // via a sync assignment after the useCallback.
-  const fetchMessagesRef = useRef<typeof fetchMessagesForSession>(null!);
-
-  // Initialized below after recoverActiveRuns is defined.
-  const recoverActiveRunsRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     const subscriber: SSESubscriber = {
@@ -384,7 +394,6 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
         runStatusRef.current[sessionId] = { phase: 'tool', tools };
 
         if (tier === 'card') {
-          const config = getToolConfig(event.name);
           // Add card ID to context (triggers re-render for card grid)
           dispatch({ type: 'ADD_CARD_ID', sessionId, cardId: event.id });
 
@@ -625,8 +634,9 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
           fetchMessagesForSession(run.session_id);
         }
       }
-    } catch {
+    } catch (err) {
       // Best-effort — SSE events with session_id will still route correctly
+      console.warn('[AgentSession] Failed to recover active runs:', err);
     }
   }, [authenticatedFetch, connection, fetchMessagesForSession]);
   recoverActiveRunsRef.current = recoverActiveRuns;
@@ -646,9 +656,11 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const closeTab = useCallback((sessionId: string) => {
-    // Clean up streaming/chip state
+    // Clean up streaming/chip/status state
     delete streamingTextRef.current[sessionId];
     delete inlineToolChipsRef.current[sessionId];
+    delete runStatusRef.current[sessionId];
+    recoveringSessionsRef.current.delete(sessionId);
     dispatch({ type: 'CLOSE_TAB', sessionId });
   }, []);
 
@@ -744,7 +756,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
       runStatusRef.current[sessionId] = { phase: 'thinking', tools: [] };
 
       // Auto-set tab title from first message
-      const tab = state.tabs.find((t) => t.id === sessionId);
+      const tab = tabsRef.current.find((t) => t.id === sessionId);
       if (tab && tab.title === 'New Chat') {
         const title = content.length > 40 ? content.slice(0, 40) + '...' : content;
         dispatch({ type: 'SET_TAB_TITLE', sessionId, title });
@@ -752,7 +764,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
 
       return run;
     },
-    [authenticatedFetch, connection, state.tabs]
+    [authenticatedFetch, connection]
   );
 
   const stopSession = useCallback(
