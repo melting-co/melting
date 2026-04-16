@@ -23,6 +23,8 @@ Defined in `src/melting/api/servers/main.py`:
 | gmail | `/api/gmail` | Gmail OAuth, sync |
 | mcp_oauth (well-known) | `/.well-known` | OAuth discovery endpoints |
 | mcp_oauth (oauth) | `/api/mcp` | MCP OAuth 2.1 flow |
+| agents | `/api/agents` | Agent runs, SSE stream |
+| chat | `/api/chat/sessions` | Chat sessions, messages |
 | internal | `/api/internal` | Scraper webhooks |
 | extension WebSocket | `/api/extension/ws` | Chrome extension real-time |
 | frontend | `/` (catch-all) | Static file serving |
@@ -286,6 +288,26 @@ Use `Depends(get_current_user_id)` in routes.
 | PATCH | `/api/tasks/{id}` | Update task |
 | DELETE | `/api/tasks/{id}` | Delete task |
 
+### Agent Chat
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/api/chat/sessions` | Create chat session (choose model) |
+| GET | `/api/chat/sessions` | List sessions (filter: status) |
+| GET | `/api/chat/sessions/{id}` | Get session |
+| PATCH | `/api/chat/sessions/{id}` | Update title/status |
+| DELETE | `/api/chat/sessions/{id}` | Delete session |
+| GET | `/api/chat/sessions/{id}/messages` | List messages in session |
+| POST | `/api/chat/sessions/{id}/messages` | Send message (triggers agent run) |
+
+### Agent Runs
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/agents/runs` | List runs (filter: status) |
+| POST | `/api/agents/runs/{id}/cancel` | Cancel a running agent |
+| GET | `/api/agents/stream` | SSE stream (multiplexed, all runs for user) |
+
 ### Users
 
 | Method | Path | Description |
@@ -337,6 +359,15 @@ These are stored in the user's profile JSON and used by the MCP auto-apply tools
 ### Message Status
 
 `draft` → `sent` / `failed`
+
+### Agent Run Status
+
+`running` → `completed` / `failed` / `cancelled` / `interrupted`
+`running` → `review_pending` → `running` (V1b review gate)
+
+### Chat Session Status
+
+`active` | `archived`
 
 ### Enrollment Status
 

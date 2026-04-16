@@ -340,6 +340,74 @@ Platform waitlist/invite system (not job applications).
 
 External API usage tracking (Apollo, Gmail, OpenAI).
 
+### chat_sessions
+
+Agent chat sessions per user.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | UUID | Primary key |
+| user_id | UUID | FK to users |
+| title | VARCHAR(255) | Auto-generated from first message |
+| status | VARCHAR(20) | active/archived |
+| model | VARCHAR(100) | Claude model (locked at creation) |
+| ma_agent_id | VARCHAR(100) | Anthropic managed agent ID |
+| ma_session_id | VARCHAR(100) | Anthropic managed session ID |
+| created_at | TIMESTAMPTZ | Record creation |
+| updated_at | TIMESTAMPTZ | Last update |
+
+### agent_runs
+
+Individual agent execution runs within a chat session.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | UUID | Primary key |
+| user_id | UUID | FK to users |
+| session_id | UUID | FK to chat_sessions |
+| company_id | UUID | FK to companies (nullable) |
+| ma_session_id | VARCHAR(100) | Anthropic managed session ID |
+| type | VARCHAR(20) | chat/workflow |
+| status | VARCHAR(20) | running/review_pending/completed/failed/cancelled/interrupted |
+| model | VARCHAR(100) | Claude model used |
+| error | TEXT | Error message if failed |
+| total_input_tokens | INTEGER | Cumulative input tokens |
+| total_output_tokens | INTEGER | Cumulative output tokens |
+| total_cost_cents | NUMERIC(10,4) | Cumulative cost |
+| tool_call_count | INTEGER | Number of tool calls |
+| session_hours | NUMERIC(6,4) | Billable session hours |
+| started_at | TIMESTAMPTZ | When run started |
+| completed_at | TIMESTAMPTZ | When run finished |
+
+### chat_messages
+
+Messages within a chat session (user, assistant, system).
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | UUID | Primary key |
+| session_id | UUID | FK to chat_sessions |
+| agent_run_id | UUID | FK to agent_runs (nullable) |
+| role | VARCHAR(20) | user/assistant/system |
+| content | TEXT | Message content |
+| tool_calls | JSONB | Tool calls made by assistant |
+| tool_results | JSONB | Tool results returned |
+| model | VARCHAR(100) | Model used for this message |
+| input_tokens | INTEGER | Tokens consumed |
+| output_tokens | INTEGER | Tokens generated |
+| cost_cents | NUMERIC(10,4) | Message cost |
+
+### platform_credits
+
+Single-row table for platform-wide Anthropic credit balance.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | INTEGER | Always 1 (CHECK constraint) |
+| balance_cents | INTEGER | Current platform balance |
+| initial_balance_cents | INTEGER | Starting balance (for reporting) |
+| updated_at | TIMESTAMPTZ | Last update |
+
 ### scraper_runs
 
 Signal scraper execution metadata.
@@ -366,6 +434,11 @@ contacts ───┬── contact_tracking ── users
 
 interviews ── users + companies + jobs(nullable) + contacts(nullable)
 tasks ── users + companies(nullable) + jobs(nullable) + contacts(nullable)
+
+users ──── chat_sessions ── agent_runs
+                 └── chat_messages ── agent_runs(nullable)
+
+platform_credits (single-row, no FKs)
 ```
 
 **Note:** Sequences store steps as JSONB (no separate steps table). Enrollment is tracked directly on contact_tracking (no separate enrollments table).
@@ -375,4 +448,4 @@ tasks ── users + companies(nullable) + jobs(nullable) + contacts(nullable)
 - Fresh install: `scripts/create_database.sql`
 - Upgrades: `scripts/migrations/v{from}_to_v{to}_*.sql`
 - Run migrations: `python scripts/run_migrations.py`
-- Current schema version: v2.13.0
+- Current schema version: v2.17.0

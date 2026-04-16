@@ -10,6 +10,7 @@ Reference documentation for the Melting codebase. Read this file first to find t
 | [frontend.md](frontend.md) | React/TS component types, state, performance, accessibility | Writing frontend code |
 | [moving_pieces.md](moving_pieces.md) | All services, components, integrations | Understanding full system |
 | [database.md](database.md) | Tables, columns, relationships | Writing DAOs, migrations |
+| [agent-chat.md](agent-chat.md) | Agent chat system — SSE, run lifecycle, credits, Anthropic SDK | Working on agent chat |
 | [api.md](api.md) | Endpoint contracts, response handler, rate limiting | Creating/modifying routes |
 | [backend-patterns.md](backend-patterns.md) | DAO, Manager, Route patterns | Writing backend code |
 | [testing.md](testing.md) | Test runner, fixtures, examples | Writing or debugging tests |

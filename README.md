@@ -1,6 +1,6 @@
 # Melting
 
-AI-powered job search automation platform. Track companies, jobs, and contacts. Discover jobs from career pages, find hiring managers via Apollo.io, and send personalized outreach sequences.
+AI-powered job search automation platform. Chat with Claude agents to search and apply for jobs. Track companies, jobs, and contacts. Discover jobs from career pages, find hiring managers via Apollo.io, and send personalized outreach sequences.
 
 ## Quick Start
 
@@ -46,6 +46,10 @@ src/melting/
 │   │   ├── users_dao.py
 │   │   ├── admin_dao.py
 │   │   ├── api_usage_dao.py
+│   │   ├── agent_runs_dao.py
+│   │   ├── chat_sessions_dao.py
+│   │   ├── chat_messages_dao.py
+│   │   ├── platform_credits_dao.py
 │   │   └── mcp_oauth_dao.py
 │   │
 │   ├── models/                # Pydantic models
@@ -64,6 +68,14 @@ src/melting/
 │   ├── llm/                   # LLM abstraction
 │   │   ├── llm_manager.py     # Unified interface
 │   │   └── providers/         # OpenAI, Anthropic
+│   │
+│   ├── agent/                 # Agent chat subsystem
+│   │   ├── agent_manager.py   # Session CRUD, run lifecycle, credit checks
+│   │   ├── agent_stream.py    # Streaming turn execution, SSE event dispatch
+│   │   ├── agent_config.py    # Agent definitions, skill sync
+│   │   ├── claude_managed_agent_client.py  # Anthropic Managed Agent SDK wrapper
+│   │   ├── tool_handlers.py   # MCP tool routing for agent
+│   │   └── models.py          # AgentRun, AgentRunStatus, state machine
 │   │
 │   ├── usage_tracking/        # API quota tracking
 │   │   ├── apollo_usage_tracker.py
@@ -96,7 +108,9 @@ src/melting/
 ├── api/
 │   ├── routes/                # FastAPI endpoints
 │   │   ├── auth.py            # Login, logout, password reset
-│   │   ├── admin.py           # User management, platform stats
+│   │   ├── admin.py           # User management, platform stats, credits
+│   │   ├── agents.py          # Agent runs, cancel, SSE stream
+│   │   ├── chat.py            # Chat sessions, messages
 │   │   ├── users.py           # User profile, resume, preferences
 │   │   ├── companies.py       # Company search, enrichment, tracking, jobs, contacts
 │   │   ├── outreach.py        # Templates, drafts, conversations
@@ -125,6 +139,7 @@ src/melting/
 │   ├── rate_limiter.py        # Inbound API rate limiting
 │   ├── client_rate_limiter.py # Outbound API rate limiting
 │   ├── sse.py                 # Server-Sent Events
+│   ├── agent_sse.py           # Multiplexed SSE for agent events
 │   ├── sentry.py              # Sentry error tracking
 │   └── extension_websocket.py # Chrome extension WebSocket
 │
@@ -182,7 +197,9 @@ services/scraper-v2/           # Scraper microservice (GCE VM)
 | Prefix | Purpose |
 |--------|---------|
 | `/api/auth/*` | Login, logout, password reset, session management |
-| `/api/admin/*` | User management, platform stats |
+| `/api/admin/*` | User management, platform stats, credits |
+| `/api/agents/*` | Agent runs, cancel, SSE stream |
+| `/api/chat/sessions/*` | Chat sessions, messages |
 | `/api/users/*` | User profile, resume, preferences |
 | `/api/companies/*` | Company search, enrichment, tracking, jobs, contacts |
 | `/api/outreach/*` | Templates, drafts, conversations |
@@ -209,6 +226,7 @@ services/scraper-v2/           # Scraper microservice (GCE VM)
 |----------|---------|
 | `index.md` | Documentation index |
 | `architecture.md` | System architecture overview |
+| `agent-chat.md` | Agent chat system (SSE, run lifecycle, credits) |
 | `backend-patterns.md` | API and manager patterns |
 | `database.md` | Database schema and conventions |
 | `testing.md` | Testing patterns |
@@ -251,7 +269,7 @@ Uses **separate test database** (`melting_test`) - never touches dev data.
 |---------|---------|--------|
 | **Apollo.io** | Company enrichment, contact discovery | `APOLLO_API_KEY` |
 | **OpenAI** | LLM for text generation | `OPENAI_API_KEY` |
-| **Anthropic** | Alternative LLM provider | `ANTHROPIC_API_KEY` |
+| **Anthropic** | Agent chat (Managed Agents SDK) + LLM | `ANTHROPIC_API_KEY` |
 | **Gmail** | Email sending/tracking | OAuth credentials |
 | **GCS** | Resume storage, content | Google Cloud credentials |
 | **Sentry** | Error tracking | `SENTRY_DSN` |
@@ -298,7 +316,7 @@ Job discovery uses smart routing to choose the fastest method:
 - **Async everywhere** - All I/O uses async/await (asyncpg, httpx, aiofiles)
 - **Strict layering** - API routes → Core managers → DAOs → Storage (never skip layers)
 - **Manager pattern** - Domain managers contain all business logic
-- **Centralized DAOs** - 11 DAOs in `core/dao/` handle all database operations
+- **Centralized DAOs** - 15 DAOs in `core/dao/` handle all database operations
 - **Fail fast** - No fallbacks, no silent errors, no default values for missing config
 
 ## Auto-Apply System
@@ -340,6 +358,7 @@ See `.env.example` for all options. Required:
 ```bash
 DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD  # PostgreSQL
 OPENAI_API_KEY          # For LLM operations
+ANTHROPIC_API_KEY       # For agent chat (Managed Agents)
 JWT_SECRET_KEY          # Auth tokens
 MELTING_MASTER_KEY      # Encryption key
 ```
