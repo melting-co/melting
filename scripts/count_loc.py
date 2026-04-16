@@ -41,7 +41,7 @@ class LOCCounter:
 
     # Directories to exclude entirely
     EXCLUDE_DIRS = {
-        'venv', '.git', '__pycache__', 'node_modules',
+        'venv', '.venv', '.git', '__pycache__', 'node_modules',
         '.pytest_cache', '.mypy_cache', 'dist', 'build',
         '.vite', '.ruff_cache', 'htmlcov', '.tessl',
     }
