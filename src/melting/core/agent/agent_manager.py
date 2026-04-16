@@ -164,6 +164,7 @@ class AgentManager:
                 user_id,
                 email,
                 run.id,
+                session_id,
                 model,
                 self._on_turn_complete,
                 self._on_run_error,

@@ -49,7 +49,7 @@ User sends message
 
 agent_stream.run_turn()
     → stream Anthropic events
-    → publish SSE events (text_delta, tool_use, tool_result)
+    → publish SSE events (text_delta, tool_call_start, tool_result)
     → on custom tool call → tool_handlers.handle_custom_tool()
     → on completion → agent_manager._on_turn_complete()
         → persist assistant message to chat_messages
@@ -91,7 +91,31 @@ One SSE endpoint per user (`GET /api/agents/stream`), all active runs multiplexe
 - New connections replay cached events on open so clients catch up mid-stream
 - Cache cleared on `done`/`error` events, or after 10-min TTL (`CACHED_RUN_TTL_SECONDS`)
 
-**Event types:** `text_delta`, `tool_use`, `tool_result`, `done`, `error`
+**Event types:** `text_delta`, `tool_call_start`, `tool_result`, `usage`, `done`, `error`
+
+**Event payload:** Every event includes `run_id` and `session_id`. The `session_id` field enables event routing after page reloads when the client-side run-to-session mapping has been lost.
+
+## Frontend SSE Resilience
+
+Two context layers manage SSE on the frontend:
+
+- **`AgentConnectionContext`** (app-level, in `SmartLayout`) — owns the `EventSource` and `subscriberRef`. Persists across page navigation within the app. Tracks `activeRuns` and `runToSession` state.
+- **`AgentSessionContext`** (StudioPage-level) — subscribes to events via a stable ref-based subscriber. Manages tabs, messages, streaming refs, and run status.
+
+### Stable subscriber
+
+The subscriber `useEffect` depends only on `[connection.subscribe, connection.unsubscribe]` (both stable `useCallback`s). All closure variables (`getSessionForRun`, `state.tabs`, `fetchMessagesForSession`) are accessed via refs to avoid teardown on state changes. This prevents event loss during tab switches.
+
+### Event routing with `resolveSession`
+
+Events route via: `runSessionMapRef` (local) → `connection.runToSession` (app-level) → `event.session_id` (SSE payload fallback). The SSE payload fallback auto-registers the mapping and opens the tab, so a single event is enough to recover routing after a page reload.
+
+### Active run recovery
+
+`recoverActiveRuns()` queries `GET /agents/runs?status=running` to discover in-flight runs and restore state (mappings, tabs, `isRunning`). Called in two places:
+
+1. **On mount** — handles navigating away from `/studio` and back (SSE never dropped, so `onReconnect` doesn't fire).
+2. **On SSE reconnect** — handles page reloads and network interruptions.
 
 ## Credit Enforcement
 
