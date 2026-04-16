@@ -91,6 +91,14 @@ async def get_form_structure(
     """
     result = await application_manager.extract_form_structure(user_id, job_id, url_override=url)
 
+    if not result["found"]:
+        return {
+            "found": False,
+            "error": result.get("error"),
+            "initial_url": result.get("initial_url"),
+            "final_url": result.get("final_url"),
+        }
+
     submit_button = None
     if result.get("submit_button"):
         sb = result["submit_button"]
@@ -101,8 +109,8 @@ async def get_form_structure(
         }
 
     return {
-        "found": result["found"],
-        "error": result.get("error"),
+        "found": True,
+        "error": None,
         "navigated": result["navigated"],
         "draft_restored": result["draft_restored"],
         "tab_id": result.get("tab_id"),
@@ -208,7 +216,10 @@ async def fill_form_fields(
             as get_form_structure fields). If present, fill these with a second call.
         error: Overall error message if operation failed
     """
-    fields_data = [f.model_dump(exclude_none=True) for f in fields]
+    fields_data = [
+        f if isinstance(f, dict) else f.model_dump(exclude_none=True)
+        for f in fields
+    ]
 
     result = await application_manager.fill_form_fields(
         user_id=user_id,

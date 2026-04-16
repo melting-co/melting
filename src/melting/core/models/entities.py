@@ -83,6 +83,8 @@ class User(BaseModel):
             return None
         return jsonb_to_dict(v) if v else None
 
+    credit_balance_cents: int = 500
+
     temp_password_expires_at: Optional[datetime] = None
     password_reset_token_hash: Optional[str] = Field(default=None, exclude=True)
     password_reset_token_expires_at: Optional[datetime] = None

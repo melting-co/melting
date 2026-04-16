@@ -644,6 +644,71 @@ class UsersDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to get users with Gmail connected")
 
+    async def get_credit_balance(self, user_id: str) -> int:
+        """Get user's credit balance in cents."""
+        async def query(conn):
+            row = await conn.fetchrow(
+                "SELECT credit_balance_cents FROM users WHERE id = $1",
+                user_id,
+            )
+            return row["credit_balance_cents"]
+
+        return await self._execute_query(query, "Failed to get credit balance")
+
+    async def get_credit_summary(self, user_id: str) -> dict:
+        """Get credit balance and total agent spend in a single query."""
+        async def query(conn):
+            row = await conn.fetchrow(
+                """SELECT u.credit_balance_cents,
+                          COALESCE(SUM(ar.total_cost_cents), 0)::INTEGER AS total_spent_cents
+                   FROM users u
+                   LEFT JOIN agent_runs ar ON ar.user_id = u.id
+                   WHERE u.id = $1
+                   GROUP BY u.credit_balance_cents""",
+                user_id,
+            )
+            return {
+                "credit_balance_cents": row["credit_balance_cents"],
+                "total_spent_cents": int(round(float(row["total_spent_cents"]))),
+            }
+
+        return await self._execute_query(query, "Failed to get credit summary")
+
+    async def deduct_credits(self, user_id: str, amount_cents: int) -> int:
+        """Deduct credits from user balance. Returns new balance.
+
+        Allows balance to go negative (deduction happens after the run completes).
+        """
+        async def query(conn):
+            row = await conn.fetchrow(
+                """UPDATE users
+                   SET credit_balance_cents = credit_balance_cents - $1,
+                       updated_at = NOW()
+                   WHERE id = $2
+                   RETURNING credit_balance_cents""",
+                amount_cents,
+                user_id,
+            )
+            return row["credit_balance_cents"]
+
+        return await self._execute_query(query, "Failed to deduct credits")
+
+    async def set_credit_balance(self, user_id: str, balance_cents: int) -> int:
+        """Set user's credit balance to a specific amount. Returns new balance."""
+        async def query(conn):
+            row = await conn.fetchrow(
+                """UPDATE users
+                   SET credit_balance_cents = $1,
+                       updated_at = NOW()
+                   WHERE id = $2
+                   RETURNING credit_balance_cents""",
+                balance_cents,
+                user_id,
+            )
+            return row["credit_balance_cents"]
+
+        return await self._execute_query(query, "Failed to adjust credits")
+
     # =========================================================================
     # USER CONTEXT (for AI features)
     # =========================================================================

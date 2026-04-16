@@ -69,6 +69,20 @@ class GlobalRateLimitMiddleware(BaseHTTPMiddleware):
             # Company operations (general catch-all - must be after specific rules)
             (re.compile(r'^/api/companies/.*'), 60, 120),
 
+            # Chat - send message (triggers Anthropic API call, most expensive)
+            (re.compile(r'^/api/chat/sessions/.+/messages$'), 5, 10),
+            # Chat - create session
+            (re.compile(r'^/api/chat/sessions$'), 5, 10),
+            # Chat - general operations (list, get, update, delete)
+            (re.compile(r'^/api/chat/.*'), 30, 60),
+
+            # Agent - SSE stream reconnection limiting
+            (re.compile(r'^/api/agents/stream$'), 5, 10),
+            # Agent - cancel run
+            (re.compile(r'^/api/agents/runs/.+/cancel$'), 10, 20),
+            # Agent - general operations
+            (re.compile(r'^/api/agents/.*'), 30, 60),
+
             # Default API catch-all
             (re.compile(r'^/api/.*'), 100, 200),
         ]
@@ -260,7 +274,7 @@ class GlobalRateLimitMiddleware(BaseHTTPMiddleware):
             )
 
         # Calculate remaining requests
-        current_count = len(self._cache[identifier].get(pattern, []))  # noqa: ignore principle linter  # cache lookup
+        current_count = len(self._cache[identifier].get(pattern, []))  # noqa: ignore principle linter  # cache lookup, not config
         remaining = limit - current_count
 
         # Process request

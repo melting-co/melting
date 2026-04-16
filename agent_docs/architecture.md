@@ -28,6 +28,7 @@
 │  - ResumeGeneratorManager (tailored resumes)        │
 │  - CoverLetterManager (cover letters)               │
 │  - ApplicationManager (application snapshots)       │
+│  - AgentManager (agent chat sessions, runs)         │
 │  - CaptureManager (data capture)                    │
 │  - LinkedinManager (LinkedIn integration)           │
 │  - Domain models and exceptions                     │
@@ -76,6 +77,10 @@ src/melting/
 │   │   ├── users_dao.py
 │   │   ├── admin_dao.py
 │   │   ├── api_usage_dao.py
+│   │   ├── agent_runs_dao.py
+│   │   ├── chat_sessions_dao.py
+│   │   ├── chat_messages_dao.py
+│   │   ├── platform_credits_dao.py
 │   │   └── mcp_oauth_dao.py
 │   │
 │   ├── outreach/                  # Outreach subsystem
@@ -87,6 +92,14 @@ src/melting/
 │   ├── llm/                       # LLM abstraction
 │   │   ├── llm_manager.py         # Unified interface
 │   │   └── providers/             # OpenAI, Anthropic
+│   │
+│   ├── agent/                     # Agent chat subsystem
+│   │   ├── agent_manager.py       # Session CRUD, run lifecycle, credit checks
+│   │   ├── agent_stream.py        # Streaming turn execution, event dispatch
+│   │   ├── agent_config.py        # Agent definitions, skill sync
+│   │   ├── claude_managed_agent_client.py  # Anthropic Managed Agent SDK wrapper
+│   │   ├── tool_handlers.py       # MCP tool routing for agent
+│   │   └── models.py              # AgentRun, AgentRunStatus, state machine
 │   │
 │   ├── usage_tracking/            # API quota tracking
 │   │   ├── base_usage_tracker.py
@@ -122,6 +135,8 @@ src/melting/
 │   ├── routes/                    # FastAPI endpoints
 │   │   ├── auth.py
 │   │   ├── admin.py
+│   │   ├── agents.py               # Agent runs, SSE stream
+│   │   ├── chat.py                  # Chat sessions, messages
 │   │   ├── users.py
 │   │   ├── companies.py
 │   │   ├── outreach.py
@@ -150,6 +165,7 @@ src/melting/
 │   ├── rate_limiter.py
 │   ├── client_rate_limiter.py
 │   ├── sse.py
+│   ├── agent_sse.py              # Multiplexed SSE for agent events
 │   ├── sentry.py
 │   └── extension_websocket.py
 │
@@ -196,6 +212,9 @@ services/scraper-v2/               # Scraper microservice
 | Signal | Company event | type (funding, hiring, news), data |
 | Interview | Scheduled interview | date, type, notes, outcome |
 | Task | User task | title, due_date, priority, status |
+| ChatSession | Agent chat session | model, title, status, ma_session_id |
+| AgentRun | Single agent execution | status, model, tokens, cost, session_id |
+| ChatMessage | Message in a session | role, content, tool_calls, cost |
 
 ## Tracking vs Global
 

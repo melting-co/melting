@@ -30,6 +30,7 @@ node_modules/
 .DS_Store
 playground/
 specs/
+.claude/active_spec
 services/scraper/local/signals/output/
 services/scraper/local/signals/state/
 services/scraper/local/signals/cache/

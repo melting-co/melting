@@ -718,4 +718,64 @@ class ApiUsageDAO(BaseDAO):
         )
 
 
+    async def get_user_rolling_usage(
+        self,
+        user_id: str,
+        service_type: str,
+        days: int = 30,
+    ) -> Dict[str, Any]:
+        """Get usage for a user over the last N days (rolling window)."""
+        async def query(conn):
+            row = await conn.fetchrow("""
+                SELECT
+                    COALESCE(SUM(units_used), 0) as units_used,
+                    COUNT(*) as request_count
+                FROM api_usage
+                WHERE user_id = $1::uuid
+                  AND service_type = $2
+                  AND created_at >= NOW() - ($3 * INTERVAL '1 day')
+            """, user_id, service_type, days)
+
+            return {
+                "units_used": int(row['units_used']),
+                "request_count": int(row['request_count']),
+                "user_id": user_id,
+                "service_type": service_type,
+                "days": days,
+            }
+
+        return await self._execute_query(
+            query,
+            f"Failed to get rolling usage for {service_type}"
+        )
+
+    async def get_rolling_usage(
+        self,
+        service_type: str,
+        days: int = 30,
+    ) -> Dict[str, Any]:
+        """Get total usage across all users over the last N days (rolling window)."""
+        async def query(conn):
+            row = await conn.fetchrow("""
+                SELECT
+                    COALESCE(SUM(units_used), 0) as units_used,
+                    COUNT(*) as request_count
+                FROM api_usage
+                WHERE service_type = $1
+                  AND created_at >= NOW() - ($2 * INTERVAL '1 day')
+            """, service_type, days)
+
+            return {
+                "units_used": int(row['units_used']),
+                "request_count": int(row['request_count']),
+                "service_type": service_type,
+                "days": days,
+            }
+
+        return await self._execute_query(
+            query,
+            f"Failed to get rolling usage for {service_type}"
+        )
+
+
 api_usage_dao = ApiUsageDAO()

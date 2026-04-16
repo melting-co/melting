@@ -187,10 +187,11 @@ if [ -n "$WITH_SCRAPER" ]; then
             export PORT=$SCRAPER_PORT
             exec uvicorn src.app:app --host 0.0.0.0 --port "$PORT" --reload
         ) > logs/scraper.log 2>&1 &
-        PIDS+=($!)
+        SCRAPER_PID=$!
+        PIDS+=($SCRAPER_PID)
         sleep 2
-        if kill -0 "${PIDS[-1]}" 2>/dev/null; then
-            log "$GREEN" "Scraper started (PID: ${PIDS[-1]})"
+        if kill -0 "$SCRAPER_PID" 2>/dev/null; then
+            log "$GREEN" "Scraper started (PID: $SCRAPER_PID)"
         else
             log "$RED" "Scraper failed — check logs/scraper.log"
         fi
@@ -203,15 +204,16 @@ fi
 log "$BLUE" "Starting backend on port $BACKEND_PORT..."
 > logs/server.log
 python src/melting/api/servers/main.py > logs/server.log 2>&1 &
-PIDS+=($!)
+BACKEND_PID=$!
+PIDS+=($BACKEND_PID)
 sleep 2
 
-if ! kill -0 "${PIDS[-1]}" 2>/dev/null; then
+if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
     log "$RED" "Backend failed to start"
     tail -20 logs/server.log
     exit 1
 fi
-log "$GREEN" "Backend started (PID: ${PIDS[-1]})"
+log "$GREEN" "Backend started (PID: $BACKEND_PID)"
 
 # --- Start frontend ---
 if [ -z "$BACKEND_ONLY" ] && [ -d "frontend" ]; then
@@ -222,11 +224,12 @@ if [ -z "$BACKEND_ONLY" ] && [ -d "frontend" ]; then
         [ ! -d "node_modules" ] && npm install --silent
         VITE_API_PORT="$BACKEND_PORT" VITE_DEV_PORT="$FRONTEND_PORT" npm run dev
     ) > logs/frontend.log 2>&1 &
-    PIDS+=($!)
+    FE_PID=$!
+    PIDS+=($FE_PID)
     sleep 3
 
-    if kill -0 "${PIDS[-1]}" 2>/dev/null; then
-        log "$GREEN" "Frontend started (PID: ${PIDS[-1]})"
+    if kill -0 "$FE_PID" 2>/dev/null; then
+        log "$GREEN" "Frontend started (PID: $FE_PID)"
     else
         log "$RED" "Frontend failed — check logs/frontend.log"
     fi
@@ -243,4 +246,4 @@ log "$BLUE" "Press Ctrl+C to stop"
 echo ""
 
 # Wait for backend
-wait "${PIDS[0]}" 2>/dev/null || true
+wait "$BACKEND_PID" 2>/dev/null || true

@@ -105,10 +105,7 @@ class ApplicationManager:
                 "final_url": response["final_url"],
             }
 
-        # Persist form_url and update application_url if we ended up at a different URL
-        # than what's stored. This happens when:
-        # - iframe detection or /apply fallback redirects to the actual ATS form page
-        # - a url_override was provided (e.g., user gave us the direct Ashby link)
+        # Save redirected URL on tracking state, not the shared job record (avoids unique constraint violations).
         final_url = response["final_url"]
         if final_url != stored_url:
             await job_tracking_dao.update_application_state(
@@ -117,10 +114,6 @@ class ApplicationManager:
                 state=tracking.application_state,  # Keep current state
                 form_url=final_url,
             )
-            # Update the job's application_url so the UI opens the actual form page
-            # directly next time (avoids needing multi-hop navigation again)
-            await companies_dao.update_job(job_id, {"application_url": final_url})
-            app_logger.info(f"Updated application_url for job {job_id}: {final_url}")
 
         # draft_restored is optional - extension may not include it yet
         draft_restored = "draft_restored" in response and response["draft_restored"]

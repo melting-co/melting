@@ -6,3 +6,4 @@ export * from './user';
 export * from './template';
 export * from './admin';
 export * from './task';
+export * from './studio';

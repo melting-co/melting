@@ -33,6 +33,7 @@ export const API_ENDPOINTS = {
     RESUME: '/api/users/me/resume',
     STATS: '/api/users/me/stats',
     USAGE: '/api/users/me/usage',
+    CREDITS: '/api/users/me/credits',
     PREFERENCES: '/api/users/me/preferences',
   },
 
@@ -254,5 +255,31 @@ export const API_ENDPOINTS = {
     EXTENSION_STATUS: '/api/admin/extension-status',
     GMAIL_TEST_REQUESTS: '/api/admin/gmail-test-requests',
     RESOLVE_GMAIL_TEST_REQUEST: (id: string) => `/api/admin/gmail-test-requests/${id}/resolve`,
+    AGENT_SPEND: '/api/admin/agent-spend',
+    AGENT_SPEND_USER: (id: string) => `/api/admin/agent-spend/${id}`,
+    SET_CREDITS: (id: string) => `/api/admin/users/${id}/credits`,
+    PLATFORM_CREDITS: '/api/admin/credits/platform',
+  },
+
+  // ==========================================================================
+  // CHAT (/api/chat/sessions) - Agent chat sessions and messages
+  // ==========================================================================
+  CHAT: {
+    LIST: '/api/chat/sessions',
+    CREATE: '/api/chat/sessions',
+    GET: (id: string) => `/api/chat/sessions/${id}`,
+    UPDATE: (id: string) => `/api/chat/sessions/${id}`,
+    DELETE: (id: string) => `/api/chat/sessions/${id}`,
+    MESSAGES: (id: string) => `/api/chat/sessions/${id}/messages`,
+    SEND: (id: string) => `/api/chat/sessions/${id}/messages`,
+  },
+
+  // ==========================================================================
+  // AGENTS (/api/agents) - Agent runs and SSE streaming
+  // ==========================================================================
+  AGENTS: {
+    RUNS: '/api/agents/runs',
+    CANCEL: (id: string) => `/api/agents/runs/${id}/cancel`,
+    STREAM: '/api/agents/stream',
   },
 } as const;

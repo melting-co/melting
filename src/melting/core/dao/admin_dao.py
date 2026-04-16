@@ -111,7 +111,7 @@ class AdminDAO(BaseDAO):
 
             params.extend([limit, offset])
 
-            where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""  # noqa: SQL-safe
+            where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""  # noqa: S608 — hardcoded conditions
 
             rows = await conn.fetch(
                 f"""
@@ -119,7 +119,7 @@ class AdminDAO(BaseDAO):
                 {where_clause}
                 ORDER BY created_at DESC
                 LIMIT ${param_idx} OFFSET ${param_idx + 1}
-                """,  # noqa: SQL-safe - conditions built from hardcoded strings
+                """,  # noqa: S608 — conditions built from hardcoded strings
                 *params,
             )
             return [Application(**dict(row)) for row in rows]
@@ -324,6 +324,21 @@ class AdminDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch sourcing stats")
 
+    async def get_agent_spend_summary(self) -> list:
+        """Get per-user agent spend summary (joins agent_runs + users)."""
+        async def query(conn):
+            rows = await conn.fetch(
+                """SELECT ar.user_id, u.email, u.credit_balance_cents,
+                          COUNT(*) AS run_count,
+                          ROUND(SUM(ar.total_cost_cents))::INTEGER AS total_spent_cents
+                   FROM agent_runs ar
+                   JOIN users u ON ar.user_id = u.id
+                   GROUP BY ar.user_id, u.email, u.credit_balance_cents
+                   ORDER BY total_spent_cents DESC"""
+            )
+            return [dict(row) for row in rows]
 
-# Singleton instance
+        return await self._execute_query(query, "Failed to get agent spend summary")
+
+
 admin_dao = AdminDAO()

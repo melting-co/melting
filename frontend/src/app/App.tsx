@@ -20,6 +20,7 @@ import {
   SetPasswordPage,
   OAuthConsentPage,
   SignalsPage,
+  StudioPage,
   BlogPage,
   BlogPostPage,
   ChangelogPage,
@@ -40,6 +41,7 @@ import {
   SkillsPage,
 } from '@/pages/docs';
 import { HelpPage } from '@/pages/HelpPage';
+import { AgentConnectionProvider } from '@/contexts/AgentConnectionContext';
 import { Loader2 } from 'lucide-react';
 
 /**
@@ -73,12 +75,13 @@ function SmartLayout() {
 
   // Authenticated: wrap with AppLayout (+ ProfileWizard overlay if incomplete)
   // Admin users bypass the wizard - they need access to admin panel
+  // AgentConnectionProvider at app level keeps SSE connected across navigation
   if (isAuthenticated) {
     return (
-      <>
+      <AgentConnectionProvider>
         <AppLayout />
         {shouldShowWizard && !user?.isAdmin && <ProfileWizard />}
-      </>
+      </AgentConnectionProvider>
     );
   }
 
@@ -147,6 +150,7 @@ export function App() {
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/help" element={<HelpPage />} />
+        <Route path="/studio" element={<StudioPage />} />
         <Route path="/admin" element={<AdminPage />} />
       </Route>
     </Routes>

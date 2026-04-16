@@ -9,7 +9,7 @@ These tests verify the HTTP layer works correctly:
 """
 import pytest
 from melting.connectors.scraper_client import ScraperClient
-from melting.core.exceptions import SystemOperationException
+from melting.core.exceptions import ResourceNotFoundException, SystemOperationException
 
 
 class TestScraperClientCareer:
@@ -110,3 +110,19 @@ class TestScraperClientAuth:
             # Restore token
             if original_token:
                 os.environ["SCRAPER_AUTH_TOKEN"] = original_token
+
+
+class TestScraperClientNotFound:
+    """Tests for 404 not found handling."""
+
+    async def test_queue_job_detail_scrape_not_found(self):
+        """Verify ResourceNotFoundException raised for dead listings."""
+        client = ScraperClient()
+
+        with pytest.raises(ResourceNotFoundException) as exc_info:
+            await client.queue_job_detail_scrape(
+                job_id="test-job-123",
+                application_url="https://__not_found__.com/jobs/engineer",
+            )
+
+        assert "not found or removed" in str(exc_info.value).lower()

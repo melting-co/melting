@@ -14,7 +14,7 @@ Application submission (POST /applications) is public - add to middleware exclus
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 
 from melting.api.response_handler import handle_exceptions
 from melting.core.admin_manager import admin_manager
@@ -60,6 +60,14 @@ class UpdateUserRequest(BaseModel):
 
     is_active: Optional[bool] = None
     is_admin: Optional[bool] = None
+
+
+class SetCreditsRequest(BaseModel):
+    balance_cents: int = Field(ge=0, le=100_000)
+
+
+class SetGlobalCreditsRequest(BaseModel):
+    balance_cents: int = Field(ge=0, le=10_000_000)
 
 
 class ExtensionStatusRequest(BaseModel):
@@ -378,6 +386,64 @@ async def get_openai_credits(
         "status": "success",
         "data": stats,
     }
+
+
+@router.get("/agent-spend")
+@handle_exceptions
+async def get_agent_spend_summary(
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Get per-user agent spend summary (admin only)."""
+    data = await admin_manager.get_agent_spend_summary()
+    return {"status": "success", "data": data}
+
+
+@router.get("/agent-spend/{user_id}")
+@handle_exceptions
+async def get_user_agent_spend(
+    user_id: str,
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Get per-day and per-run breakdown for one user (admin only)."""
+    data = await admin_manager.get_user_agent_spend(user_id)
+    return {"status": "success", "data": data}
+
+
+@router.patch("/users/{user_id}/credits")
+@handle_exceptions
+async def set_user_credits(
+    user_id: str,
+    request: SetCreditsRequest,
+    admin_user: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Set a user's credit balance (admin only)."""
+    result = await admin_manager.set_user_credit_balance(
+        user_id=user_id,
+        balance_cents=request.balance_cents,
+        admin_user_id=admin_user.user_id,
+    )
+    return {"status": "success", "data": result}
+
+
+@router.get("/credits/platform")
+@handle_exceptions
+async def get_global_credits(
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Get global platform credit balance (admin only)."""
+    data = await admin_manager.get_global_credits()
+    return {"status": "success", "data": data}
+
+
+@router.patch("/credits/platform")
+@handle_exceptions
+async def set_global_credits(
+    request: SetGlobalCreditsRequest,
+    _: RequestContext = Depends(require_admin),
+) -> Dict[str, Any]:
+    """Set global platform credit balance (admin only)."""
+    data = await admin_manager.set_global_credits(request.balance_cents)
+    return {"status": "success", "data": data}
 
 
 @router.get("/gmail-test-requests")

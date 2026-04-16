@@ -21,7 +21,7 @@ MANAGER_DAO_OWNERSHIP = {
     'job_tracking_manager': ['job_tracking_dao', 'companies_dao', 'interview_dao', 'base_dao'],
     'contact_tracking_manager': ['contact_tracking_dao', 'companies_dao', 'outreach_messages_dao', 'base_dao'],
     'user_manager': ['users_dao', 'base_dao'],
-    'admin_manager': ['admin_dao', 'users_dao', 'api_usage_dao', 'base_dao'],
+    'admin_manager': ['admin_dao', 'users_dao', 'api_usage_dao', 'agent_runs_dao', 'platform_credits_dao', 'base_dao'],
     'task_manager': ['tasks_dao', 'base_dao'],
     'interview_manager': ['interview_dao', 'job_tracking_dao', 'companies_dao', 'base_dao'],
     'signals_manager': ['signals_dao', 'pending_signals_dao', 'companies_dao', 'base_dao'],
@@ -29,6 +29,7 @@ MANAGER_DAO_OWNERSHIP = {
     'application_manager': ['companies_dao', 'job_tracking_dao', 'users_dao', 'base_dao'],
     'cover_letter_manager': ['companies_dao', 'job_tracking_dao', 'base_dao'],
     'resume_generator_manager': ['companies_dao', 'job_tracking_dao', 'base_dao'],
+    'agent_manager': ['agent_runs_dao', 'chat_messages_dao', 'chat_sessions_dao', 'platform_credits_dao', 'users_dao', 'base_dao'],
 }
 
 
@@ -134,7 +135,7 @@ def main():
     # Check managers only import their own DAOs
     manager_path = root / 'core'
     if manager_path.exists():
-        for pyfile in manager_path.glob('*_manager.py'):
+        for pyfile in manager_path.glob('**/*_manager.py'):
             violations.extend(check_manager_file(pyfile))
 
     if violations:

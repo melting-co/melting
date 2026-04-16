@@ -99,7 +99,7 @@ async def get_tasks(
             type=t["type"],
             status=t["status"],
             priority=t["priority"],
-            due_date=t["due_date"].isoformat() if t.get("due_date") else None,
+            due_date=t.get("due_date"),
             company_name=t.get("company_name"),
             contact_name=t.get("contact_name"),
         )

@@ -89,7 +89,18 @@ Communication flow:
 2. Scraper processes (ATS HTTP API or Patchright browser + LLM extraction)
 3. Scraper POSTs HMAC-signed results to `/api/internal/scraper/jobs`
 
-### 5. Chrome Extension
+### 5. Agent Chat System (Backend)
+
+| Aspect | Detail |
+|--------|--------|
+| Location | `src/melting/core/agent/` |
+| Stack | Anthropic Managed Agents SDK (beta) |
+| Purpose | Claude-powered chat with tool use |
+| SSE | `infra/agent_sse.py` — multiplexed event stream |
+
+Users chat with Claude agents via the Studio UI. Each chat session maps to an Anthropic Managed Agent session. Agents can call MCP tools (company search, job tracking, etc). Runs are credit-tracked per-user and globally.
+
+### 6. Chrome Extension
 
 | Aspect | Detail |
 |--------|--------|
@@ -102,7 +113,7 @@ Connects to backend via WebSocket for:
 - Field filling
 - Application submission
 
-### 6. Content CMS (GCS)
+### 7. Content CMS (GCS)
 
 | Aspect | Detail |
 |--------|--------|
@@ -119,7 +130,7 @@ Static JSON/markdown served directly from GCS.
 | Apollo.io | Company/contact enrichment | Yes (monthly quota) |
 | Gmail API | Send/receive emails | Yes (daily quota) |
 | OpenAI | LLM for text generation | Yes (usage-based) |
-| Anthropic | LLM with web search (Claude) | Yes (usage-based) |
+| Anthropic | LLM + Managed Agents (Claude) | Yes (usage-based, credit-tracked) |
 | Sentry | Error tracking, monitoring | No |
 
 ## Databases
@@ -165,6 +176,7 @@ Script: ./scripts/setup_test_database.sh
 | `GMAIL_CLIENT_ID` | Gmail OAuth |
 | `GMAIL_CLIENT_SECRET` | Gmail OAuth |
 | `OPENAI_API_KEY` | LLM operations |
+| `ANTHROPIC_API_KEY` | Managed Agents + LLM |
 | `SENTRY_DSN` | Error tracking |
 | `SCRAPER_AUTH_TOKEN` | Scraper service auth |
 | `SCRAPER_WEBHOOK_SECRET` | Webhook HMAC signing |

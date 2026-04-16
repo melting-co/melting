@@ -57,7 +57,7 @@ If the user chose dynamic resumes and the job has a description:
 ### 4. Open Application Form
 
 1. Call `get_form_structure(job_id)` to open the application page and extract form fields
-2. If no form found, print `[N/total] Job Title @ Company — Skipped (no form found)` and continue
+2. If no form found, the listing may be dead (filled, expired, or removed). Call `update_job(job_id, action="deactivate", notes="<reason>")` to mark it inactive, then print `[N/total] Job Title @ Company — Dead listing (deactivated)` and continue
 
 ### 5. Fill Form Fields
 

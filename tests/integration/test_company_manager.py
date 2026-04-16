@@ -1289,3 +1289,59 @@ class TestUpdateCompanyDomainParam:
             )
 
         assert "company_id" in str(exc_info.value).lower() or "domain" in str(exc_info.value).lower()
+
+
+class TestDeactivateJob:
+    """Tests for job deactivation."""
+
+    @pytest.mark.asyncio
+    async def test_deactivate_job_success(self, test_job):
+        """Deactivate a job sets is_active=False and timestamps."""
+        from melting.core.company_manager import company_manager
+
+        result = await company_manager.deactivate_job(test_job.id)
+
+        assert result.is_active is False
+        assert result.deactivated_at is not None
+        assert result.listing_removed_at is not None
+
+    @pytest.mark.asyncio
+    async def test_deactivate_job_not_found(self, clean_database):
+        """Deactivate non-existent job raises ResourceNotFoundException."""
+        from melting.core.company_manager import company_manager
+        import uuid
+
+        with pytest.raises(ResourceNotFoundException):
+            await company_manager.deactivate_job(str(uuid.uuid4()))
+
+    @pytest.mark.asyncio
+    async def test_deactivate_job_empty_id(self, clean_database):
+        """Deactivate with empty ID raises ValidationException."""
+        from melting.core.company_manager import company_manager
+
+        with pytest.raises(ValidationException):
+            await company_manager.deactivate_job("")
+
+    @pytest.mark.asyncio
+    async def test_deactivate_job_still_in_tracked(self, test_job, test_user):
+        """Deactivated job still appears in get_tracked_jobs for users who tracked it."""
+        from melting.core.company_manager import company_manager
+        from melting.core.dao.job_tracking_dao import job_tracking_dao
+
+        await job_tracking_dao.track_job(user_id=test_user.id, job_id=test_job.id)
+
+        await company_manager.deactivate_job(test_job.id)
+
+        tracked = await job_tracking_dao.get_tracked_jobs(user_id=test_user.id)
+        assert any(t["job_id"] == test_job.id for t in tracked)
+
+    @pytest.mark.asyncio
+    async def test_deactivate_job_filtered_from_discovery(self, test_job, test_company):
+        """Deactivated job does not appear in get_jobs (active_only=True by default)."""
+        from melting.core.company_manager import company_manager
+        from melting.core.dao.companies_dao import companies_dao
+
+        await company_manager.deactivate_job(test_job.id)
+
+        active_jobs = await companies_dao.get_jobs(test_company.id)
+        assert not any(j.id == test_job.id for j in active_jobs)

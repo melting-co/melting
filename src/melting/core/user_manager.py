@@ -507,6 +507,10 @@ class UserManager:
 
         return False, "Gmail access not approved. Request access in Settings."
 
+    async def get_credits(self, user_id: str) -> Dict[str, Any]:
+        """Get user's credit balance and total agent spend."""
+        return await users_dao.get_credit_summary(user_id)
+
     def _get_file_extension(self, filename: str) -> str:
         """Extract lowercase file extension from filename."""
         if "." not in filename:
