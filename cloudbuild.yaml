@@ -75,8 +75,8 @@ options:
   logging: CLOUD_LOGGING_ONLY
   machineType: 'E2_MEDIUM'
 
-# Timeout for entire build (15 minutes)
-timeout: '900s'
+# Timeout for entire build (25 minutes)
+timeout: '1500s'
 
 # Substitution defaults (can be overridden in trigger)
 substitutions:
