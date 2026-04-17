@@ -6,8 +6,8 @@
  * and show a preview snippet from the last assistant message.
  */
 
-import { useState, useRef, useEffect } from 'react';
-import { PanelLeftClose, PanelLeftOpen, Plus, Loader2, Trash2 } from 'lucide-react';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { PanelLeftClose, PanelLeftOpen, Plus, Loader2, Trash2, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ModelToggle } from './chat/ModelToggle';
 import { useAgentSession } from '@/contexts/AgentSessionContext';
@@ -183,20 +183,45 @@ function SessionItem({
   isRunning: boolean;
   onClick: () => void;
 }) {
-  const { deleteSession } = useAgentSession();
+  const { deleteSession, updateSession } = useAgentSession();
   const [showDelete, setShowDelete] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editValue, setEditValue] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const handleDelete = async (e: React.MouseEvent) => {
     e.stopPropagation();
     await deleteSession(session.id);
   };
 
+  const startEdit = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditValue(session.title ?? '');
+    setEditing(true);
+  }, [session.title]);
+
+  useEffect(() => {
+    if (editing) inputRef.current?.select();
+  }, [editing]);
+
+  const commitEdit = useCallback(async () => {
+    setEditing(false);
+    const trimmed = editValue.trim();
+    if (trimmed === (session.title ?? '')) return;
+    await updateSession(session.id, { title: trimmed || null as unknown as string });
+  }, [editValue, session.id, session.title, updateSession]);
+
+  const handleInputKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') { e.preventDefault(); void commitEdit(); }
+    if (e.key === 'Escape') { e.stopPropagation(); setEditing(false); }
+  };
+
   return (
     <div
       role="button"
       tabIndex={0}
-      onClick={onClick}
-      onKeyDown={(e) => { if (e.key === 'Enter') onClick(); }}
+      onClick={editing ? undefined : onClick}
+      onKeyDown={(e) => { if (!editing && e.key === 'Enter') onClick(); }}
       onMouseEnter={() => setShowDelete(true)}
       onMouseLeave={() => setShowDelete(false)}
       className={cn(
@@ -211,20 +236,43 @@ function SessionItem({
         {isRunning && (
           <Loader2 className="h-3 w-3 shrink-0 animate-spin text-accent" />
         )}
-        <span className="flex-1 truncate text-[13px] font-medium">
-          {session.title ?? 'Untitled'}
-        </span>
-        {showDelete && !isRunning && (
-          <button
-            type="button"
-            onClick={handleDelete}
-            className="shrink-0 rounded p-0.5 text-muted-foreground/50 hover:text-destructive transition-colors"
-            title="Delete conversation"
-          >
-            <Trash2 className="h-3 w-3" />
-          </button>
+        {editing ? (
+          <input
+            ref={inputRef}
+            value={editValue}
+            onChange={(e) => setEditValue(e.target.value)}
+            onBlur={() => void commitEdit()}
+            onKeyDown={handleInputKeyDown}
+            onClick={(e) => e.stopPropagation()}
+            className="flex-1 min-w-0 bg-transparent text-[13px] font-medium outline-none border-b border-accent"
+            placeholder="Chat name"
+          />
+        ) : (
+          <span className="flex-1 truncate text-[13px] font-medium">
+            {session.title ?? 'Untitled'}
+          </span>
         )}
-        {!showDelete && (
+        {!editing && showDelete && !isRunning && (
+          <>
+            <button
+              type="button"
+              onClick={startEdit}
+              className="shrink-0 rounded p-0.5 text-muted-foreground/50 hover:text-foreground transition-colors"
+              title="Rename"
+            >
+              <Pencil className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={handleDelete}
+              className="shrink-0 rounded p-0.5 text-muted-foreground/50 hover:text-destructive transition-colors"
+              title="Delete conversation"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          </>
+        )}
+        {!editing && !showDelete && (
           <span className="shrink-0 text-[11px] text-muted-foreground/50">
             {formatRelativeTime(session.updated_at)}
           </span>
