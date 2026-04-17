@@ -94,6 +94,7 @@ interface AgentSessionContextType extends AgentSessionState {
   recentSessions: ChatSession[];
   isLoadingSessions: boolean;
   refetchSessions: () => Promise<void>;
+  updateSession: (id: string, fields: { title?: string; status?: string }) => Promise<ChatSession>;
 
   // Streaming (ref, not state — read via rAF in StreamingText component)
   streamingTextRef: React.RefObject<Record<string, string>>;
@@ -269,6 +270,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
     sessions: recentSessions,
     isLoading: isLoadingSessions,
     createSession: createSessionApi,
+    updateSession: updateSessionApi,
     deleteSession: deleteSessionApi,
     refetch: refetchSessions,
   } = useChatSessions();
@@ -760,11 +762,13 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
       if (tab && tab.title === 'New Chat') {
         const title = content.length > 40 ? content.slice(0, 40) + '...' : content;
         dispatch({ type: 'SET_TAB_TITLE', sessionId, title });
+        // Sync sidebar — sessions list is stale after server sets title
+        void refetchSessions();
       }
 
       return run;
     },
-    [authenticatedFetch, connection]
+    [authenticatedFetch, connection, refetchSessions]
   );
 
   const stopSession = useCallback(
@@ -832,6 +836,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
         loadSession,
         createSession,
         deleteSession,
+        updateSession: updateSessionApi,
         recentSessions,
         isLoadingSessions,
         refetchSessions,
