@@ -56,10 +56,13 @@ agent_stream.run_turn()
         → update token totals + cost on agent_run
 
 Cancel flow:
-    → agent_stream.mark_run_cancelled(run_id)
+    → agent_stream.mark_run_cancelled(run_id)          (adds run_id to _cancelled_runs set)
     → atomic UPDATE agent_runs SET status='cancelled' WHERE status IN (valid_sources)
+    → publish SSE done{status:"cancelled"} immediately  (frontend updates UI without waiting for stream)
     → send interrupt to Anthropic MA session
     → 5-min safety timer clears the cancelled set
+    → agent_stream guards all subsequent SSE publishes with `run_id not in _cancelled_runs`
+      to prevent duplicate done/error events after cancellation
 ```
 
 ### Status State Machine
@@ -92,6 +95,8 @@ One SSE endpoint per user (`GET /api/agents/stream`), all active runs multiplexe
 - Cache cleared on `done`/`error` events, or after 10-min TTL (`CACHED_RUN_TTL_SECONDS`)
 
 **Event types:** `text_delta`, `tool_call_start`, `tool_result`, `usage`, `done`, `error`
+
+The `done` event carries `status: "completed" | "cancelled"`. The `cancelled` status is published by `cancel_run()` immediately on cancellation, before the Anthropic stream terminates.
 
 **Event payload:** Every event includes `run_id` and `session_id`. The `session_id` field enables event routing after page reloads when the client-side run-to-session mapping has been lost.
 
