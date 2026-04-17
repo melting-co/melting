@@ -70,7 +70,7 @@ class GlobalRateLimitMiddleware(BaseHTTPMiddleware):
             (re.compile(r'^/api/companies/.*'), 60, 120),
 
             # Chat - send message (triggers Anthropic API call, most expensive)
-            (re.compile(r'^/api/chat/sessions/.+/messages$'), 5, 10),
+            (re.compile(r'^/api/chat/sessions/.+/messages$'), 5, 60),
             # Chat - create session
             (re.compile(r'^/api/chat/sessions$'), 5, 10),
             # Chat - general operations (list, get, update, delete)
