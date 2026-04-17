@@ -208,7 +208,7 @@ class TestRunTurn:
                    side_effect=fake_handle_custom_tool):
             await mod.run_turn(
                 client, "session-1", "hello", "user-1", "user@test.com",
-                "run-1", model, fake_on_complete, fake_on_error,
+                "run-1", "chat-session-1", model, fake_on_complete, fake_on_error,
             )
 
         return sse_calls, on_complete_calls, on_error_calls
@@ -312,7 +312,7 @@ class TestRunTurn:
                    side_effect=fake_handle_custom_tool):
             await mod.run_turn(
                 client, "session-1", "hello", "user-1", "user@test.com",
-                "run-1", "claude-sonnet-4-6", fake_on_complete, fake_on_error,
+                "run-1", "chat-session-1", "claude-sonnet-4-6", fake_on_complete, fake_on_error,
             )
 
         send_calls = client.beta.sessions.events.send.call_args_list

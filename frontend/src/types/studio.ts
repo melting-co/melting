@@ -83,11 +83,13 @@ export interface AgentRun {
 
 export interface SSETextDelta {
   run_id: string;
+  session_id?: string;
   content: string;
 }
 
 export interface SSEToolCallStart {
   run_id: string;
+  session_id?: string;
   id: string;
   name: string;
   input: Record<string, unknown>;
@@ -96,6 +98,7 @@ export interface SSEToolCallStart {
 
 export interface SSEToolResult {
   run_id: string;
+  session_id?: string;
   id: string;
   name: string;
   summary?: string;
@@ -104,6 +107,7 @@ export interface SSEToolResult {
 
 export interface SSEUsage {
   run_id: string;
+  session_id?: string;
   input_tokens: number;
   output_tokens: number;
   cost_cents: number;
@@ -111,11 +115,13 @@ export interface SSEUsage {
 
 export interface SSEDone {
   run_id: string;
+  session_id?: string;
   status: "completed";
 }
 
 export interface SSEError {
   run_id: string;
+  session_id?: string;
   code: string;
   message: string;
 }

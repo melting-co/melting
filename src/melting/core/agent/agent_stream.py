@@ -35,6 +35,7 @@ async def run_turn(
     user_id: str,
     email: str,
     run_id: str,
+    session_id: str,
     model: str,
     on_turn_complete: Callable,
     on_error: Callable,
@@ -68,6 +69,7 @@ async def run_turn(
                                 collected_content.append(block.text)
                                 await agent_sse_channel.publish(user_id, "text_delta", {
                                     "run_id": run_id,
+                                    "session_id": session_id,
                                     "content": block.text,
                                 })
 
@@ -84,6 +86,7 @@ async def run_turn(
                         })
                         await agent_sse_channel.publish(user_id, "tool_call_start", {
                             "run_id": run_id,
+                            "session_id": session_id,
                             "id": event.id,
                             "name": event.name,
                             "input": tool_input,
@@ -106,6 +109,7 @@ async def run_turn(
                         })
                         await agent_sse_channel.publish(user_id, "tool_result", {
                             "run_id": run_id,
+                            "session_id": session_id,
                             "id": event.tool_use_id,
                             "name": tool_name_for_result,
                             "summary": summary,
@@ -140,6 +144,7 @@ async def run_turn(
                         })
                         await agent_sse_channel.publish(user_id, "tool_call_start", {
                             "run_id": run_id,
+                            "session_id": session_id,
                             "id": event.id,
                             "name": tool_name,
                             "input": tool_input,
@@ -169,6 +174,7 @@ async def run_turn(
                         })
                         await agent_sse_channel.publish(user_id, "tool_result", {
                             "run_id": run_id,
+                            "session_id": session_id,
                             "id": event.id,
                             "name": tool_name,
                             "summary": summary,
@@ -194,6 +200,7 @@ async def run_turn(
 
                             await agent_sse_channel.publish(user_id, "usage", {
                                 "run_id": run_id,
+                                "session_id": session_id,
                                 "input_tokens": input_tokens,
                                 "output_tokens": output_tokens,
                                 "cost_cents": round(cost * 100, 4),
@@ -228,6 +235,7 @@ async def run_turn(
 
                         await agent_sse_channel.publish(user_id, "done", {
                             "run_id": run_id,
+                            "session_id": session_id,
                             "status": "completed",
                         })
                         _cancelled_runs.discard(run_id)
@@ -236,6 +244,7 @@ async def run_turn(
                     case "session.status_terminated":
                         await agent_sse_channel.publish(user_id, "error", {
                             "run_id": run_id,
+                            "session_id": session_id,
                             "code": "terminated",
                             "message": "Agent session terminated unexpectedly",
                         })
@@ -247,6 +256,7 @@ async def run_turn(
                         app_logger.error(f"[Agent] Session error ({run_id[:8]}): {event.error}")
                         await agent_sse_channel.publish(user_id, "error", {
                             "run_id": run_id,
+                            "session_id": session_id,
                             "code": "session_error",
                             "message": "Agent session encountered an error",
                         })
@@ -263,6 +273,7 @@ async def run_turn(
         app_logger.exception(f"Event stream error for run {run_id}: {e}")
         await agent_sse_channel.publish(user_id, "error", {
             "run_id": run_id,
+            "session_id": session_id,
             "code": "stream_error",
             "message": "An unexpected error occurred",
         })

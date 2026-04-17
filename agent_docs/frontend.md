@@ -74,7 +74,9 @@ The Studio page (`pages/StudioPage.tsx`) is the agent chat interface. Three-pane
 
 ### SSE Client Pattern
 
-The frontend maintains one SSE connection per user session via `AgentConnectionContext`. Events include `run_id` so they route to the correct chat tab. The connection auto-reconnects on disconnect.
+The frontend maintains one SSE connection per user session via `AgentConnectionContext` (app-level). Events include `run_id` and `session_id` so they route to the correct chat tab. The connection auto-reconnects with exponential backoff on disconnect.
+
+`AgentSessionContext` (StudioPage-level) subscribes via a stable ref-based callback — the subscriber is created once and never torn down on state changes. On mount and SSE reconnect, it calls `recoverActiveRuns()` to restore in-flight run state from the backend. See `agent_docs/agent-chat.md` for details.
 
 ## Accessibility
 

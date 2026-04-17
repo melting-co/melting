@@ -301,12 +301,67 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
 
   // ---------------------------------------------------------------------------
   // SSE event subscriber — wired to AgentConnectionContext
+  //
+  // Uses refs for all closure variables so the subscriber is created once and
+  // never torn down on state changes. Previously, state.tabs and getSessionForRun
+  // were in the dependency array, causing unsubscribe/subscribe churn on every
+  // tab switch — SSE events arriving during the gap were silently dropped.
   // ---------------------------------------------------------------------------
+
+  const getSessionForRunRef = useRef(getSessionForRun);
+  getSessionForRunRef.current = getSessionForRun;
+
+  const tabsRef = useRef(state.tabs);
+  tabsRef.current = state.tabs;
+
+  // Initialized below after fetchMessagesForSession is defined; kept current
+  // via a sync assignment after the useCallback.
+  const fetchMessagesRef = useRef<typeof fetchMessagesForSession>(null!);
+
+  // Initialized below after recoverActiveRuns is defined.
+  const recoverActiveRunsRef = useRef<() => void>(() => {});
+
+  // Track sessions already being recovered to prevent redundant fetches
+  // when multiple SSE events arrive before the first dispatch processes.
+  const recoveringSessionsRef = useRef<Set<string>>(new Set());
+
+  /**
+   * Resolve session ID for an SSE event. Falls back to session_id from the
+   * event payload (added so page reloads can route events without a local
+   * run-to-session mapping). Auto-registers the mapping for future events.
+   */
+  const resolveSession = (runId: string, eventSessionId?: string): string | undefined => {
+    const local = getSessionForRunRef.current(runId);
+    if (local) return local;
+    if (eventSessionId) {
+      // Auto-register so subsequent events for this run route instantly
+      runSessionMapRef.current[runId] = eventSessionId;
+
+      // Ensure the tab exists and shows as running. Only fetch messages
+      // once per session to avoid redundant requests from rapid events.
+      if (!recoveringSessionsRef.current.has(eventSessionId)) {
+        recoveringSessionsRef.current.add(eventSessionId);
+        const tabs = tabsRef.current;
+        if (!tabs.some((t) => t.id === eventSessionId)) {
+          dispatch({ type: 'OPEN_TAB', sessionId: eventSessionId, title: 'Chat' });
+          fetchMessagesRef.current(eventSessionId);
+        }
+        // Always dispatch SET_TAB_RUNNING — the stale tabs snapshot may not
+        // include the tab we just opened, so find() would miss it.
+        dispatch({ type: 'SET_TAB_RUNNING', sessionId: eventSessionId, isRunning: true });
+        if (!runStatusRef.current[eventSessionId]) {
+          runStatusRef.current[eventSessionId] = { phase: 'thinking', tools: [] };
+        }
+      }
+      return eventSessionId;
+    }
+    return undefined;
+  };
 
   useEffect(() => {
     const subscriber: SSESubscriber = {
       onTextDelta: (event: SSETextDelta) => {
-        const sessionId = getSessionForRun(event.run_id);
+        const sessionId = resolveSession(event.run_id, event.session_id);
         if (!sessionId) return;
 
         // Append to streaming text ref (no state update = no re-render)
@@ -320,7 +375,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
       },
 
       onToolCallStart: (event: SSEToolCallStart) => {
-        const sessionId = getSessionForRun(event.run_id);
+        const sessionId = resolveSession(event.run_id, event.session_id);
         if (!sessionId) return;
 
         const tier = getToolTier(event.name);
@@ -339,7 +394,6 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
         runStatusRef.current[sessionId] = { phase: 'tool', tools };
 
         if (tier === 'card') {
-          const config = getToolConfig(event.name);
           // Add card ID to context (triggers re-render for card grid)
           dispatch({ type: 'ADD_CARD_ID', sessionId, cardId: event.id });
 
@@ -359,7 +413,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
       },
 
       onToolResult: (event: SSEToolResult) => {
-        const sessionId = getSessionForRun(event.run_id);
+        const sessionId = resolveSession(event.run_id, event.session_id);
         if (!sessionId) return;
 
         // Mark tool as done in the activity list with result info
@@ -432,7 +486,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        const sessionId = getSessionForRun(event.run_id);
+        const sessionId = resolveSession(event.run_id, event.session_id);
         if (!sessionId) return;
 
         // Move streaming text to a final assistant message
@@ -479,7 +533,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        const sessionId = getSessionForRun(event.run_id);
+        const sessionId = resolveSession(event.run_id, event.session_id);
         if (!sessionId) return;
 
         // Add error message to chat
@@ -512,7 +566,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
         // we won't receive the done event again (SSE cache may have evicted it).
         // Reset isRunning so the input is unblocked; refetching messages will
         // surface any completed assistant response.
-        for (const tab of state.tabs) {
+        for (const tab of tabsRef.current) {
           if (tab.isRunning) {
             dispatch({ type: 'SET_TAB_RUNNING', sessionId: tab.id, isRunning: false });
             delete runStatusRef.current[tab.id];
@@ -521,15 +575,17 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
           }
         }
         // Refetch messages for all open tabs to fill gaps
-        for (const tab of state.tabs) {
-          fetchMessagesForSession(tab.id);
+        for (const tab of tabsRef.current) {
+          fetchMessagesRef.current(tab.id);
         }
+        // Recover active runs from backend (e.g., after page reload)
+        recoverActiveRunsRef.current();
       },
     };
 
     connection.subscribe(subscriber);
     return () => connection.unsubscribe();
-  }, [connection, getSessionForRun, state.tabs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [connection.subscribe, connection.unsubscribe]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------------------------------------------------------------------------
   // Data fetching
@@ -550,6 +606,46 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
     },
     [authenticatedFetch]
   );
+  fetchMessagesRef.current = fetchMessagesForSession;
+
+  /**
+   * Fetch active runs from backend and restore run-to-session mappings.
+   * Called on SSE reconnect (including page reload) so in-flight runs
+   * can be tracked and their SSE events routed correctly.
+   */
+  const recoverActiveRuns = useCallback(async () => {
+    try {
+      const response = await authenticatedFetch<ApiResponse<AgentRun[]>>(
+        `${API_ENDPOINTS.AGENTS.RUNS}?status=running`
+      );
+      if (response.status === 'success' && response.data) {
+        for (const run of response.data) {
+          if (!run.session_id) continue;
+          // Restore run-to-session mapping
+          runSessionMapRef.current[run.id] = run.session_id;
+          connection.registerRun(run, run.session_id);
+          // Open tab if needed and mark as running
+          dispatch({ type: 'OPEN_TAB', sessionId: run.session_id, title: 'Chat' });
+          dispatch({ type: 'SET_TAB_RUNNING', sessionId: run.session_id, isRunning: true });
+          if (!runStatusRef.current[run.session_id]) {
+            runStatusRef.current[run.session_id] = { phase: 'thinking', tools: [] };
+          }
+          // Fetch messages so the conversation is visible
+          fetchMessagesForSession(run.session_id);
+        }
+      }
+    } catch (err) {
+      // Best-effort — SSE events with session_id will still route correctly
+      console.warn('[AgentSession] Failed to recover active runs:', err);
+    }
+  }, [authenticatedFetch, connection, fetchMessagesForSession]);
+  recoverActiveRunsRef.current = recoverActiveRuns;
+
+  // Recover active runs on mount — handles navigating away from /studio and back.
+  // The SSE connection never drops in that case, so onReconnect doesn't fire.
+  useEffect(() => {
+    recoverActiveRuns();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------------------------------------------------------------------------
   // Actions
@@ -560,9 +656,11 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const closeTab = useCallback((sessionId: string) => {
-    // Clean up streaming/chip state
+    // Clean up streaming/chip/status state
     delete streamingTextRef.current[sessionId];
     delete inlineToolChipsRef.current[sessionId];
+    delete runStatusRef.current[sessionId];
+    recoveringSessionsRef.current.delete(sessionId);
     dispatch({ type: 'CLOSE_TAB', sessionId });
   }, []);
 
@@ -658,7 +756,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
       runStatusRef.current[sessionId] = { phase: 'thinking', tools: [] };
 
       // Auto-set tab title from first message
-      const tab = state.tabs.find((t) => t.id === sessionId);
+      const tab = tabsRef.current.find((t) => t.id === sessionId);
       if (tab && tab.title === 'New Chat') {
         const title = content.length > 40 ? content.slice(0, 40) + '...' : content;
         dispatch({ type: 'SET_TAB_TITLE', sessionId, title });
@@ -666,7 +764,7 @@ export function AgentSessionProvider({ children }: { children: ReactNode }) {
 
       return run;
     },
-    [authenticatedFetch, connection, state.tabs]
+    [authenticatedFetch, connection]
   );
 
   const stopSession = useCallback(

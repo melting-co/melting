@@ -13,6 +13,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -182,18 +183,21 @@ export function AgentConnectionProvider({ children }: { children: ReactNode }) {
     subscriberRef.current = null;
   }, []);
 
+  const contextValue = useMemo(
+    () => ({
+      sseConnected: connected,
+      activeRuns,
+      runToSession,
+      registerRun,
+      cancelRun,
+      subscribe,
+      unsubscribe,
+    }),
+    [connected, activeRuns, runToSession, registerRun, cancelRun, subscribe, unsubscribe]
+  );
+
   return (
-    <AgentConnectionContext.Provider
-      value={{
-        sseConnected: connected,
-        activeRuns,
-        runToSession,
-        registerRun,
-        cancelRun,
-        subscribe,
-        unsubscribe,
-      }}
-    >
+    <AgentConnectionContext.Provider value={contextValue}>
       {children}
     </AgentConnectionContext.Provider>
   );
