@@ -59,11 +59,7 @@ class InMemoryRateLimiter(ClientRateLimiter):
                     sleep_until = oldest + timedelta(seconds=self._window_seconds)
                     sleep_seconds = (sleep_until - now).total_seconds()
                     if sleep_seconds > 0:
-                        self._lock.release()
-                        try:
-                            await asyncio.sleep(sleep_seconds)
-                        finally:
-                            await self._lock.acquire()
+                        await asyncio.sleep(sleep_seconds)
                         now = datetime.now()
                         cutoff = now - timedelta(seconds=self._window_seconds)
                         self._request_times = [t for t in self._request_times if t > cutoff]
@@ -78,11 +74,7 @@ class InMemoryRateLimiter(ClientRateLimiter):
                     if can_proceed_at > now:
                         sleep_seconds = (can_proceed_at - now).total_seconds()
                         self._last_request_time = can_proceed_at
-                        self._lock.release()
-                        try:
-                            await asyncio.sleep(sleep_seconds)
-                        finally:
-                            await self._lock.acquire()
+                        await asyncio.sleep(sleep_seconds)
                     else:
                         self._last_request_time = now
                 else:
