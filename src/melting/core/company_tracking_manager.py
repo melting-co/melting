@@ -94,10 +94,7 @@ class CompanyTrackingManager:
         if result:
             app_logger.info(f"Company untracked: {company_id} for user {user_id}")
             # Event: triggers task cleanup via event bus
-            try:
-                await event_bus.emit(CompanyUntracked(user_id=user_id, company_id=company_id))
-            except Exception as e:
-                app_logger.error(f"Event hook failed (untrack_company): {e}")
+            await event_bus.emit(CompanyUntracked(user_id=user_id, company_id=company_id))
 
         return result
 

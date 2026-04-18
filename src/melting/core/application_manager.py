@@ -188,16 +188,13 @@ class ApplicationManager:
                 app_logger.info(f"Saved draft and set state='draft' for job {job_id}")
 
                 # Event: triggers task title update via event bus
-                try:
-                    job = await companies_dao.get_job(job_id)
-                    if job:
-                        await event_bus.emit(ApplicationDraftSaved(
-                            user_id=user_id,
-                            job_id=job_id,
-                            job_title=job.title,
-                        ))
-                except Exception as hook_err:
-                    app_logger.error(f"Event hook failed (save_draft): {hook_err}")
+                job = await companies_dao.get_job(job_id)
+                if job:
+                    await event_bus.emit(ApplicationDraftSaved(
+                        user_id=user_id,
+                        job_id=job_id,
+                        job_title=job.title,
+                    ))
             except Exception as e:
                 app_logger.error(f"Failed to save draft for job {job_id}: {e}")
 

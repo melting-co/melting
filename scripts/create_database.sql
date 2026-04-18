@@ -2,7 +2,7 @@
 -- Creates all tables for the job search automation platform (V2 rewrite)
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v2.17.0
+-- Schema Version: v2.18.0
 -- Last Updated: 2026-04-12
 --
 -- Version History:
@@ -657,7 +657,6 @@ CREATE TABLE job_tracking (
 
     -- Key dates
     applied_at TIMESTAMPTZ,
-    interview_date TIMESTAMPTZ,
 
     -- User notes
     notes TEXT,

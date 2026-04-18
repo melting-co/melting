@@ -168,7 +168,6 @@ export interface TrackedJob extends Job {
   tracking: {
     status: JobTrackingStatus;
     applied_at?: string | null;
-    interview_date?: string | null;
     notes?: string | null;
     offer?: Record<string, unknown> | null;
     created_at?: string;
@@ -291,7 +290,6 @@ export interface FullTrackedJob extends Job {
     id: string;
     status: JobTrackingStatus;
     applied_at?: string | null;
-    interview_date?: string | null;
     notes?: string | null;
     offer_details?: JobOffer | null;
     created_at: string;

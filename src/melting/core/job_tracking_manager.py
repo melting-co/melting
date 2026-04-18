@@ -9,6 +9,7 @@ V2 Design:
 - All status changes create activity records
 """
 
+import asyncio
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -16,7 +17,7 @@ from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.interview_dao import interview_dao
 from melting.core.dao.job_tracking_dao import JOB_STATUSES, job_tracking_dao
 from melting.core.events import JobStatusChanged, JobTracked, JobUntracked, event_bus
-from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.exceptions import DataIntegrityException, ResourceNotFoundException, ValidationException
 from melting.core.models.entities import FullTrackedJob, JobTracking
 from melting.core.models.schemas import JobActivityResponse, TrackedJobsResponse
 from melting.infra.logging import app_logger
@@ -69,18 +70,17 @@ class JobTrackingManager:
         app_logger.info(f"Job tracked: {job_id} for user {user_id}")
 
         # Event: triggers task creation via event bus
-        try:
-            company = await companies_dao.get_by_id(job.company_id)
-            company_name = company.name if company else "Unknown"
-            await event_bus.emit(JobTracked(
-                user_id=user_id,
-                job_id=job_id,
-                company_id=job.company_id,
-                job_title=job.title,
-                company_name=company_name,
-            ))
-        except Exception as e:
-            app_logger.error(f"Event hook failed (track_job): {e}")
+        company = await companies_dao.get_by_id(job.company_id)
+        if not company:
+            raise DataIntegrityException(f"Company {job.company_id} not found for job {job_id}")
+        company_name = company.name
+        await event_bus.emit(JobTracked(
+            user_id=user_id,
+            job_id=job_id,
+            company_id=job.company_id,
+            job_title=job.title,
+            company_name=company_name,
+        ))
 
         return tracking
 
@@ -95,10 +95,7 @@ class JobTrackingManager:
         if result:
             app_logger.info(f"Job untracked: {job_id} for user {user_id}")
             # Event: triggers task cleanup via event bus
-            try:
-                await event_bus.emit(JobUntracked(user_id=user_id, job_id=job_id))
-            except Exception as e:
-                app_logger.error(f"Event hook failed (untrack_job): {e}")
+            await event_bus.emit(JobUntracked(user_id=user_id, job_id=job_id))
 
         return result
 
@@ -118,17 +115,19 @@ class JobTrackingManager:
         if not job:
             return None
 
-        # Get company info
-        company = await companies_dao.get_by_id(job.company_id)
-
-        # Get activities/timeline for this job
-        activities = await job_tracking_dao.get_activities(user_id, job_id, limit=50)
+        # Get company, activities, and interviews in parallel
+        company, activities, interviews = await asyncio.gather(
+            companies_dao.get_by_id(job.company_id),
+            job_tracking_dao.get_activities(user_id, job_id, limit=50),
+            interview_dao.get_by_job(user_id, job_id),
+        )
 
         return FullTrackedJob.from_job_and_tracking(
             job=job,
             tracking=tracking,
             company=company,
             activities=activities,
+            interviews=interviews,
         )
 
     # =========================================================================
@@ -188,24 +187,18 @@ class JobTrackingManager:
             app_logger.info(f"Job status updated: {job_id} {old_status} -> {status}")
 
             # Event: triggers task completion/cleanup via event bus
-            try:
-                await event_bus.emit(JobStatusChanged(
-                    user_id=user_id,
-                    job_id=job_id,
-                    old_status=old_status,
-                    new_status=status,
-                ))
-            except Exception as e:
-                app_logger.error(f"Event hook failed (update_tracking status): {e}")
+            await event_bus.emit(JobStatusChanged(
+                user_id=user_id,
+                job_id=job_id,
+                old_status=old_status,
+                new_status=status,
+            ))
 
-            if status in ("rejected", "withdrawn", "saved"):
-                try:
-                    interviews = await interview_dao.get_by_job(user_id, job_id)
-                    for interview in interviews:
-                        if interview.status in ("scheduled", "rescheduled"):
-                            await interview_dao.update(user_id, interview.id, status="cancelled")
-                except Exception as e:
-                    app_logger.error(f"Failed to cancel interviews on status change: {e}")
+            if status in ("rejected", "withdrawn", "saved", "applied"):
+                interviews = await interview_dao.get_by_job(user_id, job_id)
+                for interview in interviews:
+                    if interview.status in ("scheduled", "rescheduled"):
+                        await interview_dao.update(user_id, interview.id, status="cancelled")
 
             return tracking
 

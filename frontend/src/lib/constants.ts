@@ -132,6 +132,7 @@ export const API_ENDPOINTS = {
     SNAPSHOT: (jobId: string) => `/api/tracking/jobs/${jobId}/snapshot`,
     DOCUMENT_RESUME: (jobId: string) => `/api/tracking/jobs/${jobId}/documents/resume`,
     DOCUMENT_COVER_LETTER: (jobId: string) => `/api/tracking/jobs/${jobId}/documents/cover-letter`,
+    CLEAR_INTERVIEW: (jobId: string) => `/api/tracking/jobs/${jobId}/interview`,
   },
 
   // ==========================================================================

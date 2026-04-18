@@ -88,16 +88,9 @@ export function CompanyJobsKanban({
             status,
             notes: tracking?.notes ?? null,
             applied_at: tracking?.applied_at ?? null,
-            interview_date: tracking?.interview_date ?? null,
             offer: tracking?.offer ?? null,
           },
-          next_interview:
-            status === 'interviewing' && tracking?.interview_date
-              ? {
-                  date: tracking.interview_date,
-                  type: 'Interview',
-                }
-              : undefined,
+          next_interview: undefined,
         };
       });
   }, [jobs, trackedJobIds, trackingData, optimisticStatuses]);

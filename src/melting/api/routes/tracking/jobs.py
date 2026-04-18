@@ -382,16 +382,10 @@ async def clear_interview(
     current_user: RequestContext = Depends(get_current_user),
 ) -> Dict[str, Any]:
     """Clear scheduled interview without untracking the job."""
-    interviews = await interview_manager.get_by_job(
+    await interview_manager.cancel_all_for_job(
         user_id=current_user.user_id,
         job_id=job_id,
     )
-    scheduled = [i for i in interviews if i.status in ("scheduled", "rescheduled")]
-    for i in scheduled:
-        await interview_manager.cancel(
-            user_id=current_user.user_id,
-            interview_id=i.id,
-        )
 
     return {
         "status": "success",

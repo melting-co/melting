@@ -607,16 +607,13 @@ class OutreachManager:
         contact_name = f"{contact.first_name} {contact.last_name}".strip() if contact else "Unknown"
 
         # Event: triggers email task creation via event bus
-        try:
-            await event_bus.emit(DraftCreated(
-                user_id=user_id,
-                contact_id=contact_id,
-                contact_name=contact_name,
-                company_id=contact.company_id if contact else None,
-                draft_id=draft.id,
-            ))
-        except Exception as e:
-            app_logger.error(f"Event hook failed (save_draft): {e}")
+        await event_bus.emit(DraftCreated(
+            user_id=user_id,
+            contact_id=contact_id,
+            contact_name=contact_name,
+            company_id=contact.company_id if contact else None,
+            draft_id=draft.id,
+        ))
 
         return DraftResult(
             draft_id=draft.id,
@@ -866,10 +863,7 @@ class OutreachManager:
         await contact_tracking_dao.clear_draft_pending_state(user_id, draft.contact_id, message_id)
 
         # Event: triggers task cleanup via event bus
-        try:
-            await event_bus.emit(DraftDeleted(user_id=user_id, draft_id=message_id))
-        except Exception as e:
-            app_logger.error(f"Event hook failed (delete_draft): {e}")
+        await event_bus.emit(DraftDeleted(user_id=user_id, draft_id=message_id))
 
         return True
 
@@ -971,14 +965,11 @@ class OutreachManager:
         )
 
         # Event: triggers task completion via event bus
-        try:
-            await event_bus.emit(MessageSent(
-                user_id=user_id,
-                contact_id=contact_id,
-                draft_id=draft_id,
-            ))
-        except Exception as e:
-            app_logger.error(f"Event hook failed (send_message): {e}")
+        await event_bus.emit(MessageSent(
+            user_id=user_id,
+            contact_id=contact_id,
+            draft_id=draft_id,
+        ))
 
         return result
 
@@ -1206,15 +1197,12 @@ class OutreachManager:
             metadata={"from_email": response["from_email"]},
         )
 
-        try:
-            await event_bus.emit(ContactResponded(
-                user_id=user_id,
-                contact_id=contact_id,
-                contact_name=contact_name,
-                company_id=contact_info.get("company_id"),
-            ))
-        except Exception as e:
-            app_logger.error(f"Event hook failed (_handle_contact_response): {e}")
+        await event_bus.emit(ContactResponded(
+            user_id=user_id,
+            contact_id=contact_id,
+            contact_name=contact_name,
+            company_id=contact_info.get("company_id"),
+        ))
 
         app_logger.info(f"Contact {contact_id} responded, temperature set to warm")
 

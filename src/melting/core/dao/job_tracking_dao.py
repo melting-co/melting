@@ -89,8 +89,6 @@ class JobTrackingDAO(BaseDAO):
         status: Optional[str] = None,
         notes: Optional[str] = None,
         applied_at: Optional[datetime] = None,
-        interview_date: Optional[datetime] = None,
-        clear_interview_date: bool = False,
         offer: Optional[Dict[str, Any]] = None,
     ) -> Optional[JobTracking]:
         """Update job tracking fields."""
@@ -114,13 +112,6 @@ class JobTrackingDAO(BaseDAO):
                 update_fields.append(f"applied_at = ${param_num}")
                 values.append(applied_at)
                 param_num += 1
-
-            if interview_date is not None:
-                update_fields.append(f"interview_date = ${param_num}")
-                values.append(interview_date)
-                param_num += 1
-            elif clear_interview_date:
-                update_fields.append("interview_date = NULL")
 
             if offer is not None:
                 update_fields.append(f"offer = ${param_num}::jsonb")
@@ -224,7 +215,6 @@ class JobTrackingDAO(BaseDAO):
                     jt.job_id,
                     jt.status,
                     jt.applied_at,
-                    jt.interview_date,
                     jt.notes,
                     jt.offer,
                     jt.form_url,
@@ -306,36 +296,6 @@ class JobTrackingDAO(BaseDAO):
             return [row_to_dict(row) for row in rows]
 
         return await self._execute_query(query, "Failed to get jobs by company")
-
-    async def get_upcoming_interviews(
-        self,
-        user_id: str,
-        days_ahead: int = 7,
-    ) -> List[Dict[str, Any]]:
-        """Get jobs with interviews scheduled in the next N days."""
-
-        async def query(conn):
-            rows = await conn.fetch(
-                """
-                SELECT
-                    jt.*,
-                    j.title,
-                    j.company_id,
-                    c.name as company_name
-                FROM job_tracking jt
-                JOIN jobs j ON j.id = jt.job_id
-                JOIN companies c ON c.id = j.company_id
-                WHERE jt.user_id = $1
-                  AND jt.interview_date >= NOW()
-                  AND jt.interview_date <= NOW() + ($2 || ' days')::interval
-                ORDER BY jt.interview_date ASC
-                """,
-                user_id,
-                str(days_ahead),
-            )
-            return [row_to_dict(row) for row in rows]
-
-        return await self._execute_query(query, "Failed to get upcoming interviews")
 
     async def get_saved_jobs_to_apply(
         self,
