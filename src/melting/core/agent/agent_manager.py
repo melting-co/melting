@@ -331,6 +331,12 @@ class AgentManager:
         run = await agent_runs_dao.update_status(run_id, AgentRunStatus.CANCELLED.value)
         app_logger.info(f"Run {run_id} cancelled")
 
+        await agent_sse_channel.publish(user_id, "done", {
+            "run_id": run_id,
+            "session_id": run.session_id,
+            "status": "cancelled",
+        })
+
         if was_running and run.ma_session_id:
             try:
                 await claude_managed_agent_client.send_interrupt(_anthropic_client, run.ma_session_id)

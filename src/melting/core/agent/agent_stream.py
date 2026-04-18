@@ -233,33 +233,37 @@ async def run_turn(
                             },
                         )
 
-                        await agent_sse_channel.publish(user_id, "done", {
-                            "run_id": run_id,
-                            "session_id": session_id,
-                            "status": "completed",
-                        })
+                        # Skip SSE if cancel_run already published a done event
+                        if run_id not in _cancelled_runs:
+                            await agent_sse_channel.publish(user_id, "done", {
+                                "run_id": run_id,
+                                "session_id": session_id,
+                                "status": "completed",
+                            })
                         _cancelled_runs.discard(run_id)
                         break
 
                     case "session.status_terminated":
-                        await agent_sse_channel.publish(user_id, "error", {
-                            "run_id": run_id,
-                            "session_id": session_id,
-                            "code": "terminated",
-                            "message": "Agent session terminated unexpectedly",
-                        })
+                        if run_id not in _cancelled_runs:
+                            await agent_sse_channel.publish(user_id, "error", {
+                                "run_id": run_id,
+                                "session_id": session_id,
+                                "code": "terminated",
+                                "message": "Agent session terminated unexpectedly",
+                            })
                         await on_error(run_id, "Agent session terminated")
                         _cancelled_runs.discard(run_id)
                         break
 
                     case "session.error":
                         app_logger.error(f"[Agent] Session error ({run_id[:8]}): {event.error}")
-                        await agent_sse_channel.publish(user_id, "error", {
-                            "run_id": run_id,
-                            "session_id": session_id,
-                            "code": "session_error",
-                            "message": "Agent session encountered an error",
-                        })
+                        if run_id not in _cancelled_runs:
+                            await agent_sse_channel.publish(user_id, "error", {
+                                "run_id": run_id,
+                                "session_id": session_id,
+                                "code": "session_error",
+                                "message": "Agent session encountered an error",
+                            })
                         await on_error(run_id, "Agent session error")
                         _cancelled_runs.discard(run_id)
                         break
@@ -271,11 +275,12 @@ async def run_turn(
 
     except Exception as e:
         app_logger.exception(f"Event stream error for run {run_id}: {e}")
-        await agent_sse_channel.publish(user_id, "error", {
-            "run_id": run_id,
-            "session_id": session_id,
-            "code": "stream_error",
-            "message": "An unexpected error occurred",
-        })
+        if run_id not in _cancelled_runs:
+            await agent_sse_channel.publish(user_id, "error", {
+                "run_id": run_id,
+                "session_id": session_id,
+                "code": "stream_error",
+                "message": "An unexpected error occurred",
+            })
         await on_error(run_id, "Stream processing failed")
         _cancelled_runs.discard(run_id)

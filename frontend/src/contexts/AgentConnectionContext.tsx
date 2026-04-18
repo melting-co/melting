@@ -97,12 +97,13 @@ export function AgentConnectionProvider({ children }: { children: ReactNode }) {
     },
 
     onDone: (event) => {
-      // Update run status
+      // Update run status (respect cancelled status from backend)
+      const status = event.status === 'cancelled' ? 'cancelled' : 'completed';
       setActiveRuns((prev) => {
         const run = prev[event.run_id];
         if (!run) return prev;
         const { [event.run_id]: _, ...rest } = prev;
-        return { ...rest, [event.run_id]: { ...run, status: 'completed' } };
+        return { ...rest, [event.run_id]: { ...run, status } };
       });
 
       // Clean up completed run after a short delay (let session context process first)

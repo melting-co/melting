@@ -116,7 +116,7 @@ export interface SSEUsage {
 export interface SSEDone {
   run_id: string;
   session_id?: string;
-  status: "completed";
+  status: "completed" | "cancelled";
 }
 
 export interface SSEError {
