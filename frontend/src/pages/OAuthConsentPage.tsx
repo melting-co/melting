@@ -21,6 +21,7 @@ export function OAuthConsentPage() {
   const [consentRequest, setConsentRequest] = useState<ConsentRequest | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isApproved, setIsApproved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const consentRequestId = searchParams.get('consent_request_id');
@@ -69,9 +70,11 @@ export function OAuthConsentPage() {
           approved: true,
         },
       });
-      // Redirect to client's redirect_uri on success
-      if (response.redirect_uri) {
-        window.location.href = response.redirect_uri;
+      // Show success state, then redirect
+      if (response.redirect_uri && /^https?:\/\//i.test(response.redirect_uri)) {
+        setIsApproved(true);
+        const redirectUrl = response.redirect_uri;
+        setTimeout(() => { window.location.href = redirectUrl; }, 1500);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authorization failed');
@@ -94,7 +97,7 @@ export function OAuthConsentPage() {
         },
       });
       // Redirect to client's redirect_uri with error
-      if (response.redirect_uri) {
+      if (response.redirect_uri && /^https?:\/\//i.test(response.redirect_uri)) {
         window.location.href = response.redirect_uri;
       }
     } catch (err) {
@@ -125,17 +128,47 @@ export function OAuthConsentPage() {
     );
   }
 
+  // Success state (after approval, while redirecting)
+  if (isApproved) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center px-4">
+        <div className="max-w-md w-full text-center">
+          <div className="p-3 bg-success/20 rounded-full w-fit mx-auto mb-4">
+            <Check className="h-8 w-8 text-success" />
+          </div>
+          <h1 className="text-xl font-semibold mb-2">Connected!</h1>
+          <p className="text-muted-foreground">
+            Redirecting you back to {consentRequest?.client_name || 'the application'}...
+          </p>
+          <p className="text-sm text-muted-foreground mt-4">
+            You can close this tab if you are not redirected.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   // Error state
   if (error && !consentRequest) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center px-4">
         <div className="max-w-md w-full text-center">
-          <AlertCircle className="h-12 w-12 text-destructive mx-auto mb-4" />
-          <h1 className="text-xl font-semibold mb-2">Request Failed</h1>
-          <p className="text-muted-foreground">{error}</p>
-          <Button onClick={() => navigate('/')} className="mt-6">
-            Go Home
-          </Button>
+          <AlertCircle className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+          <h1 className="text-xl font-semibold mb-2">Authorization Request Expired</h1>
+          <p className="text-muted-foreground">
+            This authorization request has already been completed or has expired.
+          </p>
+          <p className="text-muted-foreground mt-2">
+            Check your AI assistant to verify the connection, or visit Settings to manage your connections.
+          </p>
+          <div className="flex gap-3 mt-6">
+            <Button variant="outline" onClick={() => navigate('/')} className="flex-1">
+              Go Home
+            </Button>
+            <Button onClick={() => navigate('/settings')} className="flex-1">
+              Settings
+            </Button>
+          </div>
         </div>
       </div>
     );

@@ -73,6 +73,22 @@ class McpOAuthDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to fetch OAuth client")
 
+    async def get_dynamic_client_by_name(self, client_name: str) -> Optional[Dict[str, Any]]:
+        """Get an existing dynamically-registered client by name."""
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT * FROM mcp_oauth_clients
+                WHERE client_name = $1 AND client_id LIKE 'mcp_cid_%'
+                ORDER BY created_at ASC
+                LIMIT 1
+                """,
+                client_name,
+            )
+            return self._row_to_client(row) if row else None
+
+        return await self._execute_query(query, "Failed to fetch client by name")
+
     async def client_exists(self, client_id: str) -> bool:
         """Check if a client exists."""
         async def query(conn):

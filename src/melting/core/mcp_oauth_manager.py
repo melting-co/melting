@@ -478,6 +478,9 @@ class McpOAuthManager:
         resource: Optional[str],
     ) -> Dict[str, Any]:
         """Issue new access and refresh tokens."""
+        # Revoke any existing tokens for this user+client before issuing new ones
+        await mcp_oauth_dao.revoke_tokens_for_client(user_id, client_id)
+
         now = datetime.now(timezone.utc)
         access_token_expires = now + timedelta(hours=ACCESS_TOKEN_EXPIRES_HOURS)
         refresh_token_expires = now + timedelta(days=REFRESH_TOKEN_EXPIRES_DAYS)
@@ -684,10 +687,25 @@ class McpOAuthManager:
         if "authorization_code" not in grant_types:
             raise ValidationException("grant_types must include authorization_code")
 
-        # Generate client_id
+        # Return existing client if one with the same name was already registered
+        existing = await mcp_oauth_dao.get_dynamic_client_by_name(client_name)
+        if existing:
+            app_logger.info(
+                f"Returning existing OAuth client: {existing['client_id']} ({client_name})"
+            )
+
+            return {
+                "client_id": existing["client_id"],
+                "client_name": existing["client_name"],
+                "redirect_uris": existing["redirect_uris"],
+                "grant_types": existing["grant_types"],
+                "token_endpoint_auth_method": "none",
+                "client_id_issued_at": int(existing["created_at"].timestamp()),
+            }
+
+        # Generate client_id for new client
         client_id = f"mcp_cid_{secrets.token_hex(12)}"
 
-        # Create client
         client = await mcp_oauth_dao.create_client(
             client_id=client_id,
             client_name=client_name,
