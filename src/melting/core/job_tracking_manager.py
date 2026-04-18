@@ -17,7 +17,11 @@ from melting.core.dao.companies_dao import companies_dao
 from melting.core.dao.interview_dao import interview_dao
 from melting.core.dao.job_tracking_dao import JOB_STATUSES, job_tracking_dao
 from melting.core.events import JobStatusChanged, JobTracked, JobUntracked, event_bus
-from melting.core.exceptions import DataIntegrityException, ResourceNotFoundException, ValidationException
+from melting.core.exceptions import (
+    DataIntegrityException,
+    ResourceNotFoundException,
+    ValidationException,
+)
 from melting.core.models.entities import FullTrackedJob, JobTracking
 from melting.core.models.schemas import JobActivityResponse, TrackedJobsResponse
 from melting.infra.logging import app_logger

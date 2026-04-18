@@ -12,7 +12,11 @@ from melting.core.events import (
     InterviewScheduled,
     event_bus,
 )
-from melting.core.exceptions import DataIntegrityException, ResourceNotFoundException, ValidationException
+from melting.core.exceptions import (
+    DataIntegrityException,
+    ResourceNotFoundException,
+    ValidationException,
+)
 from melting.core.models.enums import INTERVIEW_OUTCOMES, INTERVIEW_TYPES
 from melting.core.models.schemas import InterviewListResponse, InterviewResponse
 from melting.infra.logging import app_logger
