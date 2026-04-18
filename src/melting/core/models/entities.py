@@ -1,8 +1,8 @@
 """
 Database Entity Models
 
-All models that map directly to database tables, plus composite models
-for joined data returned by managers.
+All models that map directly to database tables.
+Composite joined-query models live in schemas.py.
 """
 
 from datetime import datetime
@@ -12,15 +12,16 @@ from pydantic import BaseModel, Field, field_validator
 
 from melting.core.models.enums import TaskPriority, TaskStatus, TaskType
 from melting.core.models.schemas import (
-    ContactCompanyInfo,
-    ContactTrackingInfo,
-    InterestLevel,
-    InterviewResponse,
-    JobActivityResponse,
-    JobCompanyInfo,
-    JobTrackingDetails,
-    PendingDraftContact,
-    PendingDraftSequence,
+    ApplicationDraft,
+    CompanyEnrichment,
+    CompanyResearchReport,
+    CompanySignals,
+    ContactEnrichment,
+    JobEnrichment,
+    OfferDetails,
+    ResumeData,
+    SequenceStepData,
+    UserProfileData,
 )
 from melting.core.models.utils import convert_uuid, jsonb_to_dict
 
@@ -41,12 +42,6 @@ __all__ = [
     "Task",
     "NewsArticle",
     "Application",
-    "FullTrackedJob",
-    "TrackedContactWithDetails",
-    "TrackedContactListItem",
-    "TrackedCompanyWithDetails",
-    "TrackedCompanyWithStats",
-    "PendingDraft",
 ]
 
 
@@ -73,8 +68,8 @@ class User(BaseModel):
     github_username: Optional[str] = None
     phone_number: Optional[str] = None
 
-    resume: Optional[Dict[str, Any]] = None
-    profile: Optional[Dict[str, Any]] = None
+    resume: Optional[ResumeData] = None
+    profile: Optional[UserProfileData] = None
     gmail: Optional[Dict[str, Any]] = Field(default=None, exclude=True)
 
     @field_validator('resume', 'profile', 'gmail', mode='before')
@@ -106,7 +101,7 @@ class User(BaseModel):
 
     @property
     def resume_text(self) -> Optional[str]:
-        return self.resume.get("text") if self.resume else None
+        return self.resume.text if self.resume else None
 
     class Config:
         from_attributes = True
@@ -144,7 +139,7 @@ class Company(BaseModel):
     last_contact_search_at: Optional[datetime] = None
 
     apollo_id: Optional[str] = None
-    enrichment: Optional[Dict[str, Any]] = None
+    enrichment: Optional[CompanyEnrichment] = None
     enriched_at: Optional[datetime] = None
 
     @field_validator('enrichment', 'research_report', 'signals', mode='before')
@@ -155,7 +150,7 @@ class Company(BaseModel):
         return jsonb_to_dict(v) if v else None
 
     research_status: Optional[str] = None
-    research_report: Optional[Dict[str, Any]] = None
+    research_report: Optional[CompanyResearchReport] = None
     research_generated_at: Optional[datetime] = None
 
     news_status: Optional[str] = None
@@ -163,7 +158,7 @@ class Company(BaseModel):
     blog_url: Optional[str] = None
     news_updated_at: Optional[datetime] = None
 
-    signals: Optional[Dict[str, Any]] = None
+    signals: Optional[CompanySignals] = None
     signals_updated_at: Optional[datetime] = None
 
     created_at: datetime
@@ -216,7 +211,7 @@ class Job(BaseModel):
 
     application_url: str
 
-    enrichment: Optional[Dict[str, Any]] = None
+    enrichment: Optional[JobEnrichment] = None
     enrichment_status: Optional[str] = None
     enrichment_error: Optional[str] = None
     enriched_at: Optional[datetime] = None
@@ -258,7 +253,7 @@ class JobTracking(BaseModel):
     status: str = "saved"
     applied_at: Optional[datetime] = None
     notes: Optional[str] = None
-    offer: Optional[Dict[str, Any]] = None
+    offer: Optional[OfferDetails] = None
 
     @field_validator('offer', mode='before')
     @classmethod
@@ -270,7 +265,7 @@ class JobTracking(BaseModel):
     form_url: Optional[str] = None
     application_state: Optional[str] = None
     application_submitted_at: Optional[datetime] = None
-    application_draft: Optional[Dict[str, Any]] = None
+    application_draft: Optional[ApplicationDraft] = None
     application_error: Optional[str] = None
 
     @field_validator('application_draft', mode='before')
@@ -340,7 +335,7 @@ class Contact(BaseModel):
     seniority: Optional[str] = None
 
     apollo_id: Optional[str] = None
-    enrichment: Optional[Dict[str, Any]] = None
+    enrichment: Optional[ContactEnrichment] = None
     enriched_at: Optional[datetime] = None
 
     @field_validator('enrichment', mode='before')
@@ -465,7 +460,7 @@ class Sequence(BaseModel):
 
     name: str = "Outreach Sequence"
     status: str = "draft"
-    steps: List[Dict[str, Any]] = []
+    steps: List[SequenceStepData] = []
     final_response_window_days: int = 7
 
     @field_validator('steps', mode='before')
@@ -687,290 +682,3 @@ class Application(BaseModel):
         from_attributes = True
 
 
-class FullTrackedJob(BaseModel):
-    """Full tracked job response with job details, tracking, company, and activities."""
-    id: str
-    company_id: str
-    title: str
-    location: Optional[str] = None
-    department: Optional[str] = None
-    seniority: Optional[str] = None
-    employment_type: Optional[str] = None
-    remote_policy: Optional[str] = None
-    salary_min: Optional[int] = None
-    salary_max: Optional[int] = None
-    salary_currency: Optional[str] = None
-    application_url: str
-    source: Optional[str] = None
-    external_id: Optional[str] = None
-    is_active: bool
-    posted_at: Optional[str] = None
-    discovered_at: Optional[str] = None
-    enrichment: Optional[Dict[str, Any]] = None
-    enrichment_status: Optional[str] = None
-    enriched_at: Optional[str] = None
-    created_at: Optional[str] = None
-    updated_at: Optional[str] = None
-    tracking: JobTrackingDetails
-    company: Optional[JobCompanyInfo] = None
-    activities: list[JobActivityResponse]
-    interviews: list[InterviewResponse] = []
-
-    @classmethod
-    def from_job_and_tracking(
-        cls,
-        job: Job,
-        tracking: JobTracking,
-        company: Optional[Any],
-        activities: list[JobActivity],
-        interviews: Optional[list["Interview"]] = None,
-    ) -> "FullTrackedJob":
-        return cls(
-            id=job.id,
-            company_id=job.company_id,
-            title=job.title,
-            location=job.location,
-            department=job.department,
-            seniority=job.seniority,
-            employment_type=job.employment_type,
-            remote_policy=job.remote_policy,
-            salary_min=job.salary_min,
-            salary_max=job.salary_max,
-            salary_currency=job.salary_currency,
-            application_url=job.application_url,
-            source=job.source,
-            external_id=job.external_id,
-            is_active=job.is_active,
-            posted_at=job.posted_at.isoformat() if job.posted_at else None,
-            discovered_at=job.discovered_at.isoformat() if job.discovered_at else None,
-            enrichment=job.enrichment,
-            enrichment_status=job.enrichment_status,
-            enriched_at=job.enriched_at.isoformat() if job.enriched_at else None,
-            created_at=job.created_at.isoformat() if job.created_at else None,
-            updated_at=job.updated_at.isoformat() if job.updated_at else None,
-            tracking=JobTrackingDetails(
-                status=tracking.status,
-                applied_at=tracking.applied_at.isoformat() if tracking.applied_at else None,
-                notes=tracking.notes,
-                offer_details=tracking.offer,
-                form_url=tracking.form_url,
-                application_state=tracking.application_state,
-                application_submitted_at=tracking.application_submitted_at.isoformat() if tracking.application_submitted_at else None,
-                application_draft=tracking.application_draft,
-                application_error=tracking.application_error,
-                created_at=tracking.created_at.isoformat() if tracking.created_at else None,
-                updated_at=tracking.updated_at.isoformat() if tracking.updated_at else None,
-            ),
-            company=JobCompanyInfo(
-                id=company.id,
-                name=company.name,
-                domain=company.domain,
-                logo_url=company.logo_url,
-            ) if company else None,
-            activities=[JobActivityResponse.from_activity(a) for a in activities],
-            interviews=[InterviewResponse.from_interview(i) for i in (interviews or [])],
-        )
-
-
-class TrackedContactWithDetails(BaseModel):
-    """Full tracked contact response with contact details and tracking info."""
-    id: str
-    first_name: Optional[str] = None
-    last_name: Optional[str] = None
-    email: Optional[str] = None
-    title: Optional[str] = None
-    linkedin_url: Optional[str] = None
-    company: ContactCompanyInfo
-    tracking: ContactTrackingInfo
-    created_at: Optional[str] = None
-
-    @classmethod
-    def from_row(cls, row: Dict[str, Any]) -> "TrackedContactWithDetails":
-        def format_datetime(val: Any) -> Optional[str]:
-            if val is None:
-                return None
-            if isinstance(val, str):
-                return val
-            return val.isoformat()
-
-        return cls(
-            id=str(row["contact_id"]),
-            first_name=row["first_name"],
-            last_name=row["last_name"],
-            email=row["email"],
-            title=row["title"],
-            linkedin_url=row["linkedin_url"],
-            company=ContactCompanyInfo(
-                id=str(row["company_id"]),
-                name=row["company_name"],
-            ),
-            tracking=ContactTrackingInfo(
-                id=str(row["contact_id"]),
-                status=row["enrollment_status"] or "identified",
-                warmth=row["temperature"],
-                sequence_id=str(row["sequence_id"]) if row["sequence_id"] else None,
-                sequence_step=row["current_step"],
-                notes=row["notes"],
-                is_enrolled=row["sequence_id"] is not None,
-                last_contact_at=format_datetime(row.get("last_contacted_at")),
-                last_response_at=format_datetime(row.get("last_response_at")),
-                linkedin_outreach_status=row.get("linkedin_outreach_status"),
-                linkedin_connect_sent_at=format_datetime(row.get("linkedin_connect_sent_at")),
-            ),
-            created_at=format_datetime(row.get("created_at")),
-        )
-
-
-class TrackedContactListItem(BaseModel):
-    """Contact list item with tracking info joined."""
-    user_id: str
-    contact_id: str
-    temperature: str = "cold"
-    is_starred: bool = False
-    notes: Optional[str] = None
-    tags: List[str] = []
-    sequence_id: Optional[str] = None
-    enrollment_status: Optional[str] = None
-    current_step: int = 0
-
-    first_name: Optional[str] = None
-    last_name: Optional[str] = None
-    email: Optional[str] = None
-    title: Optional[str] = None
-    linkedin_url: Optional[str] = None
-
-    company_id: str
-    company_name: Optional[str] = None
-
-    linkedin_outreach_status: Optional[str] = None
-    linkedin_connect_sent_at: Optional[datetime] = None
-
-    @field_validator('user_id', 'contact_id', 'company_id', 'sequence_id', mode='before')
-    @classmethod
-    def convert_uuids(cls, v):
-        if v is None:
-            return v
-        return convert_uuid(v)
-
-    @field_validator('tags', mode='before')
-    @classmethod
-    def convert_tags(cls, v):
-        if v is None:
-            return []
-        return v
-
-    @classmethod
-    def from_row(cls, row: Dict[str, Any]) -> "TrackedContactListItem":
-        return cls(**row)
-
-    class Config:
-        from_attributes = True
-
-
-class TrackedCompanyWithDetails(BaseModel):
-    """Tracked company with full company details joined."""
-    user_id: str
-    company_id: str
-    interest_level: InterestLevel
-    notes: Optional[str] = None
-    tracked_at: datetime
-    updated_at: datetime
-
-    name: str
-    domain: Optional[str] = None
-    website: Optional[str] = None
-    industry: Optional[str] = None
-    company_size: Optional[str] = None
-    location: Optional[str] = None
-    logo_url: Optional[str] = None
-    description: Optional[str] = None
-
-    @field_validator("user_id", "company_id", mode="before")
-    @classmethod
-    def convert_uuids(cls, v):
-        return convert_uuid(v)
-
-    @classmethod
-    def from_row(cls, row: Dict[str, Any]) -> "TrackedCompanyWithDetails":
-        return cls(**row)
-
-    class Config:
-        from_attributes = True
-
-
-class TrackedCompanyWithStats(BaseModel):
-    """Tracked company with full details and activity stats."""
-    user_id: str
-    company_id: str
-    interest_level: InterestLevel
-    notes: Optional[str] = None
-    tracked_at: datetime
-    updated_at: datetime
-
-    name: str
-    domain: Optional[str] = None
-    website: Optional[str] = None
-    industry: Optional[str] = None
-    company_size: Optional[str] = None
-    location: Optional[str] = None
-    logo_url: Optional[str] = None
-    description: Optional[str] = None
-
-    jobs_count: int = 0
-    jobs_active: int = 0
-    contacts_count: int = 0
-    contacts_enrolled: int = 0
-    drafts_pending: int = 0
-    activity_score: int = 1
-
-    @field_validator("user_id", "company_id", mode="before")
-    @classmethod
-    def convert_uuids(cls, v):
-        return convert_uuid(v)
-
-    @classmethod
-    def from_row(cls, row: Dict[str, Any]) -> "TrackedCompanyWithStats":
-        return cls(**row)
-
-    class Config:
-        from_attributes = True
-
-
-class PendingDraft(BaseModel):
-    """Pending draft awaiting approval."""
-    id: str
-    contact_id: str
-    contact: PendingDraftContact
-    sequence: PendingDraftSequence
-    subject: Optional[str] = None
-    body: str
-    created_at: datetime
-
-    @field_validator('id', 'contact_id', mode='before')
-    @classmethod
-    def convert_uuids(cls, v):
-        return convert_uuid(v)
-
-    @classmethod
-    def from_row(cls, row: Dict[str, Any]) -> "PendingDraft":
-        contact_data = row["contact"]
-        sequence_data = row["sequence"]
-        return cls(
-            id=row["id"],
-            contact_id=row["contact_id"],
-            contact=PendingDraftContact(
-                first_name=contact_data["first_name"],
-                last_name=contact_data["last_name"],
-                email=contact_data["email"],
-                title=contact_data["title"],
-                company_name=contact_data["company_name"],
-            ),
-            sequence=PendingDraftSequence(
-                name=sequence_data["name"],
-                step=sequence_data["step"],
-                total_steps=sequence_data["total_steps"],
-            ),
-            subject=row["subject"],
-            body=row["body"],
-            created_at=row["created_at"],
-        )

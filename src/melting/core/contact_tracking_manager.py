@@ -16,12 +16,13 @@ from melting.core.dao.contact_tracking_dao import (
 )
 from melting.core.events import ContactResponded, ContactUntracked, event_bus
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
-from melting.core.models.entities import (
-    ContactTracking,
+from melting.core.models.entities import ContactTracking
+from melting.core.models.schemas import (
+    ContactActivityResponse,
     TrackedContactListItem,
+    TrackedContactsResponse,
     TrackedContactWithDetails,
 )
-from melting.core.models.schemas import ContactActivityResponse, TrackedContactsResponse
 from melting.infra.logging import app_logger
 
 

@@ -161,7 +161,7 @@ class TestSequenceOperations:
         assert sequence is not None
         assert sequence.name == "Initial Outreach"
         assert len(sequence.steps) == 2
-        assert sequence.steps[0]["delay_days"] == 0
+        assert sequence.steps[0].delay_days == 0
 
     @pytest.mark.asyncio
     async def test_get_sequence(self, test_user, test_company):

@@ -9,12 +9,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { ChatSession } from '@/types';
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
-}
+import type { ApiResponse } from '@/types/api';
 
 export function useChatSessions() {
   const [sessions, setSessions] = useState<ChatSession[]>([]);

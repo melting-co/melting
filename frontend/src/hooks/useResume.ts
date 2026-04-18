@@ -7,6 +7,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
+import type { ApiResponse } from '@/types/api';
 
 // =============================================================================
 // Types
@@ -17,12 +18,6 @@ export interface ResumeInfo {
   size_bytes: number;
   uploaded_at?: string;
   download_url: string;
-}
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
 }
 
 interface UseResumeResult {

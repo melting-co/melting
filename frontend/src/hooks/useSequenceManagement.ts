@@ -8,6 +8,7 @@ import { useState, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { Sequence, SequenceStep } from './useSequences';
+import type { ApiResponse } from '@/types/api';
 
 interface CreateSequenceData {
   name: string;
@@ -19,12 +20,6 @@ interface UpdateSequenceData {
   name?: string;
   steps?: SequenceStep[];
   status?: 'draft' | 'active' | 'paused';
-}
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
 }
 
 interface UseSequenceManagementResult {

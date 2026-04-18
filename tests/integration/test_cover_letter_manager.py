@@ -11,6 +11,7 @@ import pytest
 
 from melting.core.cover_letter_manager import CoverLetterManager
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.models.schemas import JobEnrichment
 
 
 @pytest.fixture
@@ -54,14 +55,14 @@ def mock_job():
     job.id = "job-123"
     job.title = "Staff Software Engineer"
     job.company_id = "company-456"
-    job.enrichment = {
-        "description": "We are looking for a Staff Software Engineer to lead our backend team.",
-        "requirements": [
+    job.enrichment = JobEnrichment(
+        description="We are looking for a Staff Software Engineer to lead our backend team.",
+        requirements=[
             "8+ years of software engineering experience",
             "Experience with distributed systems",
             "Strong Python or Go skills",
         ],
-    }
+    )
     return job
 
 

@@ -8,6 +8,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
+import type { ApiResponse } from '@/types/api';
 
 // =============================================================================
 // Types
@@ -38,12 +39,6 @@ export interface CompanyResearch {
   culture?: string;
   strategic_outlook?: string;
   sources?: string[];
-}
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
 }
 
 // =============================================================================

@@ -8,12 +8,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import type { Task, TaskSummary, TasksResponse } from '@/types/task';
-
-interface ApiResponse {
-  status: 'success' | 'failed';
-  data?: TasksResponse;
-  message?: string;
-}
+import type { ApiResponse } from '@/types/api';
 
 interface UseTasksOptions {
   status?: string;
@@ -64,7 +59,7 @@ export function useTasks(options: UseTasksOptions = {}): UseTasksResult {
       const queryString = params.toString();
       const url = `/api/tasks${queryString ? `?${queryString}` : ''}`;
 
-      const response = await authenticatedFetch<ApiResponse>(url);
+      const response = await authenticatedFetch<ApiResponse<TasksResponse>>(url);
 
       if (response.status === 'success' && response.data) {
         setTasks(response.data.tasks);

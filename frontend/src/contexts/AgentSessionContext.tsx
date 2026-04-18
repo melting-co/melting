@@ -20,7 +20,7 @@ import {
   useRef,
   type ReactNode,
 } from 'react';
-import { useAgentConnection, type SSESubscriber } from './AgentConnectionContext';
+import { useAgentConnection } from './AgentConnectionContext';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { useChatSessions } from '@/hooks/useChatSessions';
 import { API_ENDPOINTS } from '@/lib/constants';
@@ -35,6 +35,8 @@ import type {
   SSEToolResult,
   SSEDone,
   SSEError,
+  SSESubscriber,
+  ApiResponse,
 } from '@/types';
 
 // =============================================================================
@@ -107,12 +109,6 @@ interface AgentSessionContextType extends AgentSessionState {
 
   // Run status (ref, not state — read via rAF in AgentActivity component)
   runStatusRef: React.RefObject<Record<string, RunStatus>>;
-}
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
 }
 
 // =============================================================================

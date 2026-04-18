@@ -8,6 +8,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { TrackedCompany, CompanyTrackingStatus, CompanyPriority } from '@/types';
+import type { ApiResponse } from '@/types/api';
 
 /** Backend response shape from GET /api/tracking/companies/with-stats */
 interface BackendTrackedCompanyWithStats {
@@ -33,12 +34,6 @@ interface BackendTrackedCompanyWithStats {
   contacts_enrolled: number;
   drafts_pending: number;
   activity_score: number;
-}
-
-interface ApiResponse {
-  status: 'success' | 'failed';
-  data?: BackendTrackedCompanyWithStats[];
-  message?: string;
 }
 
 interface UseTrackedCompaniesResult {
@@ -128,7 +123,7 @@ export function useTrackedCompanies(): UseTrackedCompaniesResult {
     setError(null);
 
     try {
-      const response = await authenticatedFetch<ApiResponse>(
+      const response = await authenticatedFetch<ApiResponse<BackendTrackedCompanyWithStats[]>>(
         API_ENDPOINTS.TRACKING_COMPANIES.LIST_WITH_STATS
       );
 

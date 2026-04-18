@@ -18,33 +18,19 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useAgentSSE, type SSECallbacks } from '@/hooks/useAgentSSE';
+import { useAgentSSE } from '@/hooks/useAgentSSE';
 import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type {
   AgentRun,
-  SSETextDelta,
-  SSEToolCallStart,
-  SSEToolResult,
-  SSEUsage,
-  SSEDone,
-  SSEError,
+  SSECallbacks,
+  SSESubscriber,
+  ApiResponse,
 } from '@/types';
 
 // =============================================================================
 // Types
 // =============================================================================
-
-/** Subscriber callback — registered by AgentSessionContext */
-export interface SSESubscriber {
-  onTextDelta: (event: SSETextDelta) => void;
-  onToolCallStart: (event: SSEToolCallStart) => void;
-  onToolResult: (event: SSEToolResult) => void;
-  onUsage: (event: SSEUsage) => void;
-  onDone: (event: SSEDone) => void;
-  onError: (event: SSEError) => void;
-  onReconnect: () => void;
-}
 
 interface AgentConnectionContextType {
   sseConnected: boolean;
@@ -54,12 +40,6 @@ interface AgentConnectionContextType {
   cancelRun: (runId: string) => Promise<void>;
   subscribe: (subscriber: SSESubscriber) => void;
   unsubscribe: () => void;
-}
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
 }
 
 // =============================================================================

@@ -7,6 +7,7 @@ import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 
 import type { ContactWarmth } from '@/types';
+import type { ApiResponse } from '@/types/api';
 
 interface UpdateTrackingParams {
   notes?: string;
@@ -15,12 +16,6 @@ interface UpdateTrackingParams {
   how_we_met?: string;
   can_refer_me?: boolean;
   warmth?: ContactWarmth;
-}
-
-interface ApiResponse {
-  status: 'success' | 'failed';
-  data?: Record<string, unknown>;
-  message?: string;
 }
 
 interface UseUpdateContactTrackingResult {
@@ -40,7 +35,7 @@ export function useUpdateContactTracking(): UseUpdateContactTrackingResult {
       setError(null);
 
       try {
-        const response = await authenticatedFetch<ApiResponse>(
+        const response = await authenticatedFetch<ApiResponse<Record<string, unknown>>>(
           API_ENDPOINTS.TRACKING_CONTACTS.UPDATE(contactId),
           {
             method: 'PATCH',

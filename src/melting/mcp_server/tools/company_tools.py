@@ -240,12 +240,12 @@ async def get_company_report_prompt(
     existing_context = ""
     if company.enrichment:
         context_parts = ["## Existing Company Data (use as starting point)"]
-        if company.enrichment.get("industry"):
-            context_parts.append(f"- Industry: {company.enrichment['industry']}")
-        if company.enrichment.get("estimated_num_employees"):
-            context_parts.append(f"- Employee count: {company.enrichment['estimated_num_employees']}")
-        if company.enrichment.get("founded_year"):
-            context_parts.append(f"- Founded: {company.enrichment['founded_year']}")
+        if company.enrichment.industry:
+            context_parts.append(f"- Industry: {company.enrichment.industry}")
+        if company.enrichment.estimated_num_employees:
+            context_parts.append(f"- Employee count: {company.enrichment.estimated_num_employees}")
+        if company.enrichment.founded_year:
+            context_parts.append(f"- Founded: {company.enrichment.founded_year}")
         if len(context_parts) > 1:
             existing_context = "\n".join(context_parts)
 

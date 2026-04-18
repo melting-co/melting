@@ -18,23 +18,16 @@ import {
   type ReactNode,
 } from 'react';
 import { API_ENDPOINTS } from '@/lib/constants';
+import type { AuthUser } from '@/types';
 
 // =============================================================================
 // Types
 // =============================================================================
 
-export interface User {
-  id: string;
-  email: string;
-  isAdmin: boolean;
-  mustChangePassword: boolean;
-  createdAt: string;
-}
-
 interface AuthContextType {
   isAuthenticated: boolean;
   isAdmin: boolean;
-  user: User | null;
+  user: AuthUser | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -53,7 +46,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 // =============================================================================
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const isAuthenticated = user !== null;

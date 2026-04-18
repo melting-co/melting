@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
+import type { ApiResponse } from '@/types/api';
 
 interface DayBreakdown {
   application?: number;
@@ -24,12 +25,6 @@ export interface DailyActivityData {
   days: DayActivity[];
 }
 
-interface ApiResponse {
-  status: 'success' | 'failed';
-  data?: DailyActivityData;
-  message?: string;
-}
-
 interface UseDailyActivityResult {
   data: DailyActivityData | null;
   isLoading: boolean;
@@ -48,7 +43,7 @@ export function useDailyActivity(days: number = 7): UseDailyActivityResult {
     setError(null);
 
     try {
-      const response = await authenticatedFetch<ApiResponse>(
+      const response = await authenticatedFetch<ApiResponse<DailyActivityData>>(
         `${API_ENDPOINTS.SIGNALS.DAILY_ACTIVITY}?days=${days}`
       );
 

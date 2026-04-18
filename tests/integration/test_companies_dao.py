@@ -46,9 +46,9 @@ class TestCompanyOperations:
         })
 
         assert updated is not None
-        assert updated.enrichment["revenue"] == 10000000
-        assert updated.enrichment["funding_stage"] == "Series B"
-        assert "Python" in updated.enrichment["technologies"]
+        assert updated.enrichment.revenue == 10000000
+        assert updated.enrichment.funding_stage == "Series B"
+        assert "Python" in updated.enrichment.technologies
 
     @pytest.mark.asyncio
     async def test_search_companies(self, clean_database):
@@ -139,8 +139,8 @@ class TestJobOperations:
         })
 
         assert updated is not None
-        assert updated.enrichment["description"] == "Build amazing features"
-        assert "Python" in updated.enrichment["requirements"]
+        assert updated.enrichment.description == "Build amazing features"
+        assert "Python" in updated.enrichment.requirements
 
     @pytest.mark.asyncio
     async def test_bulk_upsert_jobs(self, test_company):
@@ -342,7 +342,7 @@ class TestContactOperations:
         })
 
         assert updated is not None
-        assert updated.enrichment["phone"] == "+1-555-123-4567"
+        assert updated.enrichment.phone == "+1-555-123-4567"
 
     @pytest.mark.asyncio
     async def test_bulk_upsert_contacts(self, test_company):

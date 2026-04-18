@@ -52,16 +52,16 @@ def contact_name(first_name: Optional[str], last_name: Optional[str]) -> str:
     return f"{first} {last}".strip() or "Unknown"
 
 
-def extract_phone(enrichment: Optional[Dict[str, Any]]) -> Optional[str]:
-    """Extract primary phone number from contact enrichment JSONB."""
-    if not enrichment or not isinstance(enrichment, dict):
+def extract_phone(enrichment) -> Optional[str]:
+    """Extract primary phone number from contact enrichment."""
+    if not enrichment:
         return None
-    if "phone_numbers" in enrichment and enrichment["phone_numbers"]:
-        first_phone = enrichment["phone_numbers"][0]
+    if enrichment.phone_numbers:
+        first_phone = enrichment.phone_numbers[0]
         if "number" in first_phone:
             return first_phone["number"]
-    if "phone" in enrichment:
-        return enrichment["phone"]
+    if enrichment.phone:
+        return enrichment.phone
     return None
 
 
@@ -147,14 +147,14 @@ def format_job_detail(job) -> dict:
 
 def format_company_detail(company) -> dict:
     """Format a Company for single-company views. Extracts enrichment."""
-    enrichment = company.enrichment or {}
-    employee_count = enrichment.get("estimated_num_employees")
-    funding_stage = enrichment.get("latest_funding_stage")
+    enrichment = company.enrichment
+    employee_count = enrichment.estimated_num_employees if enrichment else None
+    funding_stage = enrichment.latest_funding_stage if enrichment else None
 
     tech_stack = []
-    if enrichment.get("technologies"):
+    if enrichment and enrichment.technologies:
         tech_stack = [
-            t.get("name") for t in enrichment["technologies"] if t.get("name")
+            t.get("name") for t in enrichment.technologies if t.get("name")
         ][:10]
 
     return {

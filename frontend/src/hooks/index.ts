@@ -82,12 +82,8 @@ export { useJobDocuments } from './useJobDocuments';
 // User hooks
 export { useCredits } from './useCredits';
 export { useResume, type ResumeInfo } from './useResume';
-export {
-  useProfile,
-  type UserContext,
-  type UserProfile,
-  type UpdateProfileRequest,
-} from './useProfile';
+export { useProfile } from './useProfile';
+export type { UserContext, UserProfile, UpdateProfileRequest } from '@/types/user';
 
 // Admin hooks
 export { useAdminUsers, useAdminApplications, useAdminStats, useAdminCredits, useAdminAgentSpend, type OpenAIUsageStats } from './useAdmin';

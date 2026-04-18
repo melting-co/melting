@@ -6,9 +6,9 @@ Consolidated model architecture organized by purpose.
 
 | File | Purpose |
 |------|---------|
-| `entities.py` | Database entity models (User, Company, Job, Contact, etc.) + composite joined models |
+| `entities.py` | Database entity models (User, Company, Job, Contact, etc.) — one class per table |
 | `enums.py` | All enums (JobTrackingStatus, TaskType, etc.) and validation sets |
-| `schemas.py` | JSONB structures, nested helpers, manager response schemas |
+| `schemas.py` | JSONB structures, nested helpers, manager response schemas, composite joined models |
 | `api_requests.py` | REST API request models (LoginRequest, TrackJobRequest, etc.) |
 | `utils.py` | Shared utilities (convert_uuid, jsonb_to_dict) |
 | `common.py` | AsyncOperationStatus, WebhookProcessingResult |
@@ -16,15 +16,13 @@ Consolidated model architecture organized by purpose.
 ## Model Categories
 
 ### Entity Models (`entities.py`)
-Database row representations. Used by DAOs and returned by managers.
+Database row representations. One class per table. Used by DAOs and returned by managers.
 
 ```python
 from melting.core.models.entities import (
     User, Company, Job, Contact,
     JobTracking, ContactTracking, CompanyTracking,
     Sequence, OutreachMessage, Interview, Task,
-    # Composite models (joined data)
-    FullTrackedJob, TrackedContactWithDetails, TrackedCompanyWithStats,
 )
 ```
 
@@ -40,7 +38,7 @@ from melting.core.models.enums import (
 ```
 
 ### Schema Models (`schemas.py`)
-JSONB field structures, nested helpers, and manager response types.
+JSONB field structures, nested helpers, manager response types, and composite joined models.
 
 ```python
 from melting.core.models.schemas import (
@@ -51,6 +49,9 @@ from melting.core.models.schemas import (
     # Manager responses
     TrackedJobsResponse, TrackedContactsResponse, PursuitStatus,
     Conversation, OutreachInbox, InterviewResponse,
+    # Composite joined models
+    FullTrackedJob, TrackedContactWithDetails, TrackedCompanyWithStats,
+    TrackedCompanyWithDetails, TrackedContactListItem, PendingDraft,
 )
 ```
 
@@ -124,8 +125,8 @@ def parse_enrichment(cls, v):
 from melting.core.models.entities import Job, JobTracking, Company
 
 # Managers import entities + schemas
-from melting.core.models.entities import JobTracking, FullTrackedJob
-from melting.core.models.schemas import TrackedJobsResponse
+from melting.core.models.entities import JobTracking
+from melting.core.models.schemas import FullTrackedJob, TrackedJobsResponse
 
 # MCP tools use helpers for formatting, return entities/dicts directly
 from melting.mcp_server.helpers import format_job_summary, format_job_detail

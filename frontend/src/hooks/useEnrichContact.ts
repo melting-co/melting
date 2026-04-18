@@ -6,12 +6,7 @@ import { useState, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { Contact } from '@/types';
-
-interface ApiResponse {
-  status: 'success' | 'failed';
-  data?: Contact;
-  message?: string;
-}
+import type { ApiResponse } from '@/types/api';
 
 interface UseEnrichContactResult {
   enrichContact: (contactId: string) => Promise<Contact | null>;
@@ -30,7 +25,7 @@ export function useEnrichContact(): UseEnrichContactResult {
       setError(null);
 
       try {
-        const response = await authenticatedFetch<ApiResponse>(
+        const response = await authenticatedFetch<ApiResponse<Contact>>(
           API_ENDPOINTS.COMPANIES.ENRICH_CONTACT(contactId),
           { method: 'POST' }
         );

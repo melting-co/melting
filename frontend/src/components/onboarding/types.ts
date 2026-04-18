@@ -4,7 +4,7 @@
  * Central type definitions for the multi-step onboarding flow.
  */
 
-import type { UpdateProfileRequest, UserContext } from '@/hooks/useProfile';
+import type { UpdateProfileRequest, UserContext } from '@/types/user';
 import type { ResumeInfo } from '@/hooks/useResume';
 
 /** Unique identifier for each onboarding step. */
