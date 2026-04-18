@@ -45,7 +45,7 @@ class AdminDAO(BaseDAO):
         async def query(conn):
             row = await conn.fetchrow(
                 """
-                INSERT INTO applications (
+                INSERT INTO signup_applications (
                     email, name, linkedin_url, job_search_stage, urgency,
                     current_status, referral_source, additional_info,
                     ip_address, status, created_at
@@ -72,7 +72,7 @@ class AdminDAO(BaseDAO):
 
         async def query(conn):
             row = await conn.fetchrow(
-                "SELECT * FROM applications WHERE id = $1",
+                "SELECT * FROM signup_applications WHERE id = $1",
                 application_id,
             )
             return Application(**dict(row)) if row else None
@@ -84,7 +84,7 @@ class AdminDAO(BaseDAO):
 
         async def query(conn):
             row = await conn.fetchrow(
-                "SELECT * FROM applications WHERE LOWER(email) = LOWER($1)",
+                "SELECT * FROM signup_applications WHERE LOWER(email) = LOWER($1)",
                 email,
             )
             return Application(**dict(row)) if row else None
@@ -115,7 +115,7 @@ class AdminDAO(BaseDAO):
 
             rows = await conn.fetch(
                 f"""
-                SELECT * FROM applications
+                SELECT * FROM signup_applications
                 {where_clause}
                 ORDER BY created_at DESC
                 LIMIT ${param_idx} OFFSET ${param_idx + 1}
@@ -132,11 +132,11 @@ class AdminDAO(BaseDAO):
         async def query(conn):
             if status:
                 count = await conn.fetchval(
-                    "SELECT COUNT(*) FROM applications WHERE status = $1",
+                    "SELECT COUNT(*) FROM signup_applications WHERE status = $1",
                     status,
                 )
             else:
-                count = await conn.fetchval("SELECT COUNT(*) FROM applications")
+                count = await conn.fetchval("SELECT COUNT(*) FROM signup_applications")
             return count or 0
 
         return await self._execute_query(query, "Failed to count applications")
@@ -155,7 +155,7 @@ class AdminDAO(BaseDAO):
             # reviewed_at and reviewed_by are set when status changes
             row = await conn.fetchrow(
                 """
-                UPDATE applications
+                UPDATE signup_applications
                 SET
                     admin_notes = COALESCE($2, admin_notes),
                     status = COALESCE($3, status),
@@ -178,7 +178,7 @@ class AdminDAO(BaseDAO):
 
         async def query(conn):
             count = await conn.fetchval(
-                "SELECT COUNT(*) FROM applications WHERE LOWER(email) = LOWER($1)",
+                "SELECT COUNT(*) FROM signup_applications WHERE LOWER(email) = LOWER($1)",
                 email,
             )
             return count > 0
@@ -200,7 +200,7 @@ class AdminDAO(BaseDAO):
                     (SELECT COUNT(*) FROM companies) as total_companies,
                     (SELECT COUNT(*) FROM jobs WHERE is_active = TRUE) as total_active_jobs,
                     (SELECT COUNT(*) FROM contacts) as total_contacts,
-                    (SELECT COUNT(*) FROM applications WHERE status = 'pending') as pending_applications,
+                    (SELECT COUNT(*) FROM signup_applications WHERE status = 'pending') as pending_applications,
                     (SELECT COUNT(*) FROM companies WHERE enriched_at IS NOT NULL) as enriched_companies,
                     (SELECT COUNT(*) FROM jobs WHERE discovered_at >= NOW() - INTERVAL '7 days') as jobs_last_7_days,
                     (SELECT COUNT(*) FROM companies WHERE created_at >= NOW() - INTERVAL '7 days') as companies_last_7_days

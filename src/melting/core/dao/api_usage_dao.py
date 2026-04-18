@@ -33,7 +33,7 @@ class ApiUsageDAO(BaseDAO):
         """
         async def query(conn):
             await conn.execute("""
-                INSERT INTO api_usage (
+                INSERT INTO external_api_usage (
                     user_id,
                     service_type,
                     operation_type,
@@ -87,7 +87,7 @@ class ApiUsageDAO(BaseDAO):
                 SELECT
                     COALESCE(SUM(units_used), 0) as units_used,
                     COUNT(*) as request_count
-                FROM api_usage
+                FROM external_api_usage
                 WHERE service_type = $1
                   AND DATE_TRUNC('month', created_at) = DATE_TRUNC('month', $2::timestamp)
             """, service_type, month_date)
@@ -132,7 +132,7 @@ class ApiUsageDAO(BaseDAO):
                 SELECT
                     COALESCE(SUM(units_used), 0) as units_used,
                     COUNT(*) as request_count
-                FROM api_usage
+                FROM external_api_usage
                 WHERE service_type = $1
                   AND DATE_TRUNC('day', created_at) = DATE_TRUNC('day', $2::timestamp)
             """, service_type, date_obj)
@@ -180,7 +180,7 @@ class ApiUsageDAO(BaseDAO):
                 SELECT
                     COALESCE(SUM(units_used), 0) as units_used,
                     COUNT(*) as request_count
-                FROM api_usage
+                FROM external_api_usage
                 WHERE user_id = $1::uuid
                   AND service_type = $2
                   AND DATE_TRUNC('month', created_at) = DATE_TRUNC('month', $3::timestamp)
@@ -230,7 +230,7 @@ class ApiUsageDAO(BaseDAO):
                 SELECT
                     COALESCE(SUM(units_used), 0) as units_used,
                     COUNT(*) as request_count
-                FROM api_usage
+                FROM external_api_usage
                 WHERE user_id = $1::uuid
                   AND service_type = $2
                   AND DATE_TRUNC('day', created_at) = DATE_TRUNC('day', $3::timestamp)
@@ -282,7 +282,7 @@ class ApiUsageDAO(BaseDAO):
                     operation_type,
                     SUM(units_used) as units_used,
                     COUNT(*) as request_count
-                FROM api_usage
+                FROM external_api_usage
                 WHERE user_id = $1::uuid
                   AND service_type = $2
                   AND created_at >= $3
@@ -336,7 +336,7 @@ class ApiUsageDAO(BaseDAO):
                     COALESCE(SUM(au.units_used), 0) as units_used,
                     COUNT(au.id) as request_count
                 FROM users u
-                LEFT JOIN api_usage au ON au.user_id = u.id
+                LEFT JOIN external_api_usage au ON au.user_id = u.id
                   AND au.service_type = $1
                   AND au.created_at >= $2
                   AND au.created_at < $3
@@ -383,7 +383,7 @@ class ApiUsageDAO(BaseDAO):
                     operation_type,
                     SUM(units_used) as units_used,
                     COUNT(*) as request_count
-                FROM api_usage
+                FROM external_api_usage
                 WHERE service_type = $1
                   AND created_at >= $2
                   AND created_at < $3
@@ -434,7 +434,7 @@ class ApiUsageDAO(BaseDAO):
                     operation_type,
                     SUM(units_used) as units_used,
                     COUNT(*) as request_count
-                FROM api_usage
+                FROM external_api_usage
                 WHERE user_id = $1::uuid
                   AND created_at >= $2
                   AND created_at < $3
@@ -500,7 +500,7 @@ class ApiUsageDAO(BaseDAO):
                     operation_type,
                     SUM(units_used) as units_used,
                     COUNT(*) as request_count
-                FROM api_usage
+                FROM external_api_usage
                 WHERE user_id = $1::uuid
                   AND created_at >= $2
                   AND created_at < $3
@@ -561,7 +561,7 @@ class ApiUsageDAO(BaseDAO):
                     SUM(units_used) as units_used,
                     COUNT(*) as request_count,
                     COUNT(DISTINCT user_id) as user_count
-                FROM api_usage
+                FROM external_api_usage
                 WHERE created_at >= $1
                   AND created_at < $2
                 GROUP BY service_type
@@ -614,7 +614,7 @@ class ApiUsageDAO(BaseDAO):
                 SELECT
                     COALESCE(SUM((request_metadata->>'cost_cents')::numeric), 0) as total_cost_cents,
                     COUNT(*) as request_count
-                FROM api_usage
+                FROM external_api_usage
                 WHERE service_type = $1
                   AND DATE_TRUNC('month', created_at) = DATE_TRUNC('month', $2::timestamp)
             """, service_type, month_date)
@@ -648,7 +648,7 @@ class ApiUsageDAO(BaseDAO):
                     SUM(units_used) as units_used,
                     COALESCE(SUM((request_metadata->>'cost_cents')::numeric), 0) as cost_cents,
                     COUNT(*) as request_count
-                FROM api_usage
+                FROM external_api_usage
                 WHERE service_type = $1
                   AND created_at >= $2
                   AND created_at < $3
@@ -692,7 +692,7 @@ class ApiUsageDAO(BaseDAO):
                     COALESCE(SUM((au.request_metadata->>'cost_cents')::numeric), 0) as cost_cents,
                     COUNT(au.id) as request_count
                 FROM users u
-                LEFT JOIN api_usage au ON au.user_id = u.id
+                LEFT JOIN external_api_usage au ON au.user_id = u.id
                   AND au.service_type = $1
                   AND au.created_at >= $2
                   AND au.created_at < $3
@@ -730,7 +730,7 @@ class ApiUsageDAO(BaseDAO):
                 SELECT
                     COALESCE(SUM(units_used), 0) as units_used,
                     COUNT(*) as request_count
-                FROM api_usage
+                FROM external_api_usage
                 WHERE user_id = $1::uuid
                   AND service_type = $2
                   AND created_at >= NOW() - ($3 * INTERVAL '1 day')
@@ -760,7 +760,7 @@ class ApiUsageDAO(BaseDAO):
                 SELECT
                     COALESCE(SUM(units_used), 0) as units_used,
                     COUNT(*) as request_count
-                FROM api_usage
+                FROM external_api_usage
                 WHERE service_type = $1
                   AND created_at >= NOW() - ($2 * INTERVAL '1 day')
             """, service_type, days)

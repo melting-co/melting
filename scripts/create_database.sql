@@ -2,10 +2,11 @@
 -- Creates all tables for the job search automation platform (V2 rewrite)
 -- Run this script to initialize a fresh database
 --
--- Schema Version: v2.18.0
--- Last Updated: 2026-04-12
+-- Schema Version: v2.19.0
+-- Last Updated: 2026-04-18
 --
 -- Version History:
+-- v2.19.0 - Rename applications/tasks/api_usage tables, companies.signals column
 -- v2.17.0 - Add agent chat tables, credit_balance_cents, platform_credits
 -- v2.13.0 - Create interviews table for first-class interview tracking
 -- v2.12.0 - Rename gmail_* columns to external_* for multi-channel support, drop gmail_thread_ids
@@ -313,7 +314,7 @@ CREATE TABLE companies (
     -- Structure: { funding: { amount, round, date, source, investors[] },
     --              hiring: { open_roles_count, engineering_roles, growth_signal, last_checked },
     --              news: [{ headline, date, url, source }] }
-    signals JSONB,
+    signals_snapshot JSONB,
     signals_updated_at TIMESTAMPTZ,
 
     -- Timestamps
@@ -1019,7 +1020,7 @@ CREATE INDEX idx_contact_activities_message ON contact_activities(message_id)
 -- APPLICATIONS (Waitlist/Invite System)
 -- ============================================
 
-CREATE TABLE applications (
+CREATE TABLE signup_applications (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
     -- Applicant info
@@ -1053,17 +1054,17 @@ CREATE TABLE applications (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Applications indexes
-CREATE INDEX idx_applications_email ON applications(email);
-CREATE INDEX idx_applications_status ON applications(status);
-CREATE INDEX idx_applications_ip_address ON applications(ip_address);
-CREATE INDEX idx_applications_created_at ON applications(created_at DESC);
+-- Signup applications indexes
+CREATE INDEX idx_signup_applications_email ON signup_applications(email);
+CREATE INDEX idx_signup_applications_status ON signup_applications(status);
+CREATE INDEX idx_signup_applications_ip_address ON signup_applications(ip_address);
+CREATE INDEX idx_signup_applications_created_at ON signup_applications(created_at DESC);
 
 -- ============================================
 -- API USAGE (All External APIs)
 -- ============================================
 
-CREATE TABLE api_usage (
+CREATE TABLE external_api_usage (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 
@@ -1085,24 +1086,24 @@ CREATE TABLE api_usage (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- API usage indexes
+-- External API usage indexes
 -- For user+service queries with time filtering (monthly/daily aggregations)
-CREATE INDEX idx_api_usage_user_service_created ON api_usage(user_id, service_type, created_at);
+CREATE INDEX idx_external_api_usage_user_service_created ON external_api_usage(user_id, service_type, created_at);
 
 -- For operation breakdowns
-CREATE INDEX idx_api_usage_service_operation ON api_usage(service_type, operation_type);
+CREATE INDEX idx_external_api_usage_service_operation ON external_api_usage(service_type, operation_type);
 
 -- For admin queries (all users by service)
-CREATE INDEX idx_api_usage_service_created ON api_usage(service_type, created_at);
+CREATE INDEX idx_external_api_usage_service_created ON external_api_usage(service_type, created_at);
 
 -- For user queries (get all usage for a user)
-CREATE INDEX idx_api_usage_user_created ON api_usage(user_id, created_at DESC);
+CREATE INDEX idx_external_api_usage_user_created ON external_api_usage(user_id, created_at DESC);
 
 -- ============================================
 -- TASKS TABLE
 -- ============================================
 
-CREATE TABLE tasks (
+CREATE TABLE user_tasks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 
@@ -1132,16 +1133,16 @@ CREATE TABLE tasks (
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-CREATE INDEX idx_tasks_user_status ON tasks(user_id, status);
-CREATE INDEX idx_tasks_user_type ON tasks(user_id, type);
-CREATE INDEX idx_tasks_user_company ON tasks(user_id, company_id) WHERE company_id IS NOT NULL;
-CREATE INDEX idx_tasks_user_due_date ON tasks(user_id, due_date) WHERE due_date IS NOT NULL;
-CREATE INDEX idx_tasks_source ON tasks(user_id, type, source_id) WHERE source_id IS NOT NULL;
-CREATE INDEX idx_tasks_user_job ON tasks(user_id, type, job_id) WHERE job_id IS NOT NULL;
-CREATE INDEX idx_tasks_user_contact ON tasks(user_id, type, contact_id) WHERE contact_id IS NOT NULL;
+CREATE INDEX idx_user_tasks_user_status ON user_tasks(user_id, status);
+CREATE INDEX idx_user_tasks_user_type ON user_tasks(user_id, type);
+CREATE INDEX idx_user_tasks_user_company ON user_tasks(user_id, company_id) WHERE company_id IS NOT NULL;
+CREATE INDEX idx_user_tasks_user_due_date ON user_tasks(user_id, due_date) WHERE due_date IS NOT NULL;
+CREATE INDEX idx_user_tasks_source ON user_tasks(user_id, type, source_id) WHERE source_id IS NOT NULL;
+CREATE INDEX idx_user_tasks_user_job ON user_tasks(user_id, type, job_id) WHERE job_id IS NOT NULL;
+CREATE INDEX idx_user_tasks_user_contact ON user_tasks(user_id, type, contact_id) WHERE contact_id IS NOT NULL;
 
-CREATE TRIGGER update_tasks_updated_at
-    BEFORE UPDATE ON tasks
+CREATE TRIGGER update_user_tasks_updated_at
+    BEFORE UPDATE ON user_tasks
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- ============================================
@@ -1320,7 +1321,7 @@ WHERE schemaname = 'public'
         'company_tracking', 'job_tracking', 'contact_tracking',
         'sequences', 'outreach_messages', 'outreach_templates',
         'job_activities', 'contact_activities',
-        'applications', 'api_usage', 'tasks', 'interviews',
+        'signup_applications', 'external_api_usage', 'user_tasks', 'interviews',
         'chat_sessions', 'chat_messages', 'agent_runs',
         'schema_migrations'
     )
