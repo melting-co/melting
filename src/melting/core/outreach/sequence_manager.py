@@ -127,7 +127,7 @@ class SequenceManager:
         if not seq.steps:
             raise ValidationException("Sequence has no steps")
 
-        template_id = seq.steps[0].get("template_id")
+        template_id = seq.steps[0].template_id
         if not template_id:
             raise ValidationException("Step 1 has no template")
 
@@ -243,7 +243,7 @@ class SequenceManager:
             )
 
         step_config = seq.steps[next_step - 1]
-        template_id = step_config.get("template_id")
+        template_id = step_config.template_id
         if not template_id:
             raise ValidationException(f"Step {next_step} has no template")
 

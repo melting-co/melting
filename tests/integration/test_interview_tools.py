@@ -11,6 +11,9 @@ class TestScheduleInterviewTool:
     @pytest.mark.asyncio
     async def test_schedule_returns_interview_result(self, test_user, test_company, test_job):
         """schedule_interview returns result with correct fields."""
+        from melting.core.dao.job_tracking_dao import job_tracking_dao
+        await job_tracking_dao.track_job(test_user.id, test_job.id, status="interviewing")
+
         scheduled = datetime.now(timezone.utc) + timedelta(days=3)
         result = await interview_manager.schedule(
             user_id=test_user.id,
@@ -123,6 +126,9 @@ class TestGetInterviewTool:
     @pytest.mark.asyncio
     async def test_get_returns_interview_detail(self, test_user, test_company, test_job):
         """get_interview returns full detail with all fields."""
+        from melting.core.dao.job_tracking_dao import job_tracking_dao
+        await job_tracking_dao.track_job(test_user.id, test_job.id, status="interviewing")
+
         scheduled = datetime.now(timezone.utc) + timedelta(days=3)
         created = await interview_manager.schedule(
             user_id=test_user.id,
