@@ -623,7 +623,6 @@ function ExpandableJobCard({ job, isExpanded, onToggle, isSaved, isSaving, onSav
                     description={description}
                     requirements={requirements}
                     skills={skills}
-                    isSaved={isSaved}
                     onScheduleInterview={() => setShowScheduleModal(true)}
                     trackingRecord={trackingRecord}
                     companyName={companyName}
@@ -689,13 +688,12 @@ interface JobOverviewContentProps {
   description: string | undefined;
   requirements: string[];
   skills: string[];
-  isSaved?: boolean;
   onScheduleInterview?: () => void;
   trackingRecord?: TrackedJobRecord;
   companyName?: string;
 }
 
-function JobOverviewContent({ job, salary, locationCity, description, requirements, skills, isSaved, onScheduleInterview, trackingRecord, companyName }: JobOverviewContentProps) {
+function JobOverviewContent({ job, salary, locationCity, description, requirements, skills, onScheduleInterview, trackingRecord, companyName }: JobOverviewContentProps) {
   const [showApplyModal, setShowApplyModal] = useState(false);
 
   // Application state from tracking record
