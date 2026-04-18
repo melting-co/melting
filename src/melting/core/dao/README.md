@@ -119,13 +119,12 @@ User's tracking relationship with jobs and job application timeline.
 |--------|-------------|
 | `track_job(user_id, job_id, status, notes)` | Add job to tracking (upsert) |
 | `untrack_job(user_id, job_id)` | Remove from tracking |
-| `update_tracking(user_id, job_id, status, notes, applied_at, interview_date, offer)` | Update tracking fields |
+| `update_tracking(user_id, job_id, status, notes, applied_at, offer)` | Update tracking fields |
 | `get_tracked_job(user_id, job_id)` | Get single tracking record |
 | `is_tracking_job(user_id, job_id)` | Check if tracking |
 | `get_tracked_jobs(user_id, company_id, status, limit, offset)` | List tracked jobs with details |
 | `get_tracked_jobs_count_by_status(user_id)` | Count by status |
 | `get_jobs_by_company(user_id, company_id)` | Get tracked jobs at company |
-| `get_upcoming_interviews(user_id, days_ahead)` | Get interviews in next N days |
 
 #### Job Activities
 | Method | Description |

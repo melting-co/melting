@@ -130,9 +130,17 @@ def format_job_detail(job) -> dict:
         "requirements": requirements,
         "status": job.tracking.status,
         "applied_at": job.tracking.applied_at[:10] if job.tracking.applied_at else None,
-        "interview_date": job.tracking.interview_date[:10] if job.tracking.interview_date else None,
         "notes": job.tracking.notes,
         "offer": job.tracking.offer_details,
+        "interview_count": len(job.interviews),
+        "next_interview": next(
+            (
+                {"id": i.id, "scheduled_at": i.scheduled_at, "type": i.interview_type}
+                for i in job.interviews
+                if i.status in ("scheduled", "rescheduled")
+            ),
+            None,
+        ),
     }
 
 

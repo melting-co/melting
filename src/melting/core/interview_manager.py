@@ -12,7 +12,11 @@ from melting.core.events import (
     InterviewScheduled,
     event_bus,
 )
-from melting.core.exceptions import ResourceNotFoundException, ValidationException
+from melting.core.exceptions import (
+    DataIntegrityException,
+    ResourceNotFoundException,
+    ValidationException,
+)
 from melting.core.models.enums import INTERVIEW_OUTCOMES, INTERVIEW_TYPES
 from melting.core.models.schemas import InterviewListResponse, InterviewResponse
 from melting.infra.logging import app_logger
@@ -62,19 +66,18 @@ class InterviewManager:
             )
 
         # Event: triggers task creation via event bus
-        try:
-            company = await companies_dao.get_by_id(company_id)
-            company_name = company.name if company else "Unknown"
-            await event_bus.emit(InterviewScheduled(
-                user_id=user_id,
-                interview_id=interview.id,
-                company_id=company_id,
-                company_name=company_name,
-                job_id=job_id,
-                scheduled_at=scheduled_at,
-            ))
-        except Exception as e:
-            app_logger.error(f"Event hook failed (schedule): {e}")
+        company = await companies_dao.get_by_id(company_id)
+        if not company:
+            raise DataIntegrityException(f"Company {company_id} not found")
+        company_name = company.name
+        await event_bus.emit(InterviewScheduled(
+            user_id=user_id,
+            interview_id=interview.id,
+            company_id=company_id,
+            company_name=company_name,
+            job_id=job_id,
+            scheduled_at=scheduled_at,
+        ))
 
         app_logger.info(f"Interview scheduled: {interview.id} for user {user_id}")
         return InterviewResponse.from_interview(interview)
@@ -145,14 +148,11 @@ class InterviewManager:
         )
 
         # Event: triggers task completion via event bus
-        try:
-            await event_bus.emit(InterviewCompleted(
-                user_id=user_id,
-                interview_id=interview_id,
-                job_id=existing.job_id,
-            ))
-        except Exception as e:
-            app_logger.error(f"Event hook failed (complete): {e}")
+        await event_bus.emit(InterviewCompleted(
+            user_id=user_id,
+            interview_id=interview_id,
+            job_id=existing.job_id,
+        ))
 
         app_logger.info(f"Interview completed: {interview_id} outcome={outcome}")
         return InterviewResponse.from_interview(updated)
@@ -178,17 +178,25 @@ class InterviewManager:
         )
 
         # Event: triggers task cleanup via event bus
-        try:
-            await event_bus.emit(InterviewCancelled(
-                user_id=user_id,
-                interview_id=interview_id,
-                job_id=existing.job_id,
-            ))
-        except Exception as e:
-            app_logger.error(f"Event hook failed (cancel): {e}")
+        await event_bus.emit(InterviewCancelled(
+            user_id=user_id,
+            interview_id=interview_id,
+            job_id=existing.job_id,
+        ))
 
         app_logger.info(f"Interview cancelled: {interview_id}")
         return InterviewResponse.from_interview(updated)
+
+    async def cancel_all_for_job(
+        self,
+        user_id: str,
+        job_id: str,
+    ) -> None:
+        """Cancel all scheduled/rescheduled interviews for a job."""
+        interviews = await interview_dao.get_by_job(user_id, job_id)
+        for interview in interviews:
+            if interview.status in ("scheduled", "rescheduled"):
+                await self.cancel(user_id=user_id, interview_id=interview.id)
 
     async def update(
         self,

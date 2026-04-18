@@ -30,7 +30,6 @@ interface BackendTrackedJob {
   job_id: string;
   status: JobTrackingStatus;
   applied_at: string | null;
-  interview_date: string | null;
   notes: string | null;
   offer: Record<string, unknown> | null;
   form_url: string | null;
@@ -67,7 +66,7 @@ interface BackendUpcomingInterview {
   title: string;
   company_id: string;
   company_name: string;
-  interview_date: string;
+  scheduled_at: string;
 }
 
 /**
@@ -109,7 +108,6 @@ function transformJob(backend: BackendTrackedJob): TrackedJob {
     tracking: {
       status: backend.status,
       applied_at: backend.applied_at,
-      interview_date: backend.interview_date,
       notes: backend.notes,
       offer: backend.offer,
       form_url: backend.form_url,
@@ -119,14 +117,8 @@ function transformJob(backend: BackendTrackedJob): TrackedJob {
       created_at: backend.created_at,
     },
 
-    // Next interview (populated from interview_date if status is interviewing)
-    next_interview:
-      backend.status === 'interviewing' && backend.interview_date
-        ? {
-            date: backend.interview_date,
-            type: 'Interview', // Default type, could be enriched later
-          }
-        : undefined,
+    // Next interview populated from interviews table (not job_tracking)
+    next_interview: undefined,
   };
 }
 
@@ -312,7 +304,7 @@ export function usePipelineStats(): UsePipelineStatsResult {
           const nextInterview = upcomingInterviews[0]!;
           nextEvent = {
             type: 'interview',
-            date: nextInterview.interview_date,
+            date: nextInterview.scheduled_at,
             company_name: nextInterview.company_name,
             description: nextInterview.title,
           };

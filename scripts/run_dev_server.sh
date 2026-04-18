@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -eo pipefail
 
 # Run Development Server
 # Starts backend, frontend, and optionally scraper + cloudflare tunnel.
@@ -134,14 +134,18 @@ mkdir -p logs
 
 # --- Start cloudflare tunnel (if requested) ---
 if [ -n "$WITH_TUNNEL" ]; then
-    TUNNEL_LOG="/tmp/cloudflared_mcp_${BRANCH}.log"
+    TUNNEL_LOG="/tmp/cloudflared_mcp_${BRANCH//\//_}.log"
     log "$BLUE" "Starting cloudflare tunnel..."
+    if ! command -v cloudflared &>/dev/null; then
+        log "$RED" "cloudflared not found in PATH — skipping tunnel"
+        WITH_TUNNEL=""
+    else
     cloudflared tunnel --url "http://localhost:$BACKEND_PORT" > "$TUNNEL_LOG" 2>&1 &
     TUNNEL_PID=$!
 
     TUNNEL_URL=""
     for _ in {1..30}; do
-        TUNNEL_URL=$(grep -o 'https://[^[:space:]]*\.trycloudflare\.com' "$TUNNEL_LOG" 2>/dev/null | head -1)
+        TUNNEL_URL=$(grep -o 'https://[^[:space:]]*\.trycloudflare\.com' "$TUNNEL_LOG" 2>/dev/null | head -1 || true)
         [ -n "$TUNNEL_URL" ] && break
         sleep 1
     done
@@ -168,6 +172,7 @@ print('   Updated Claude Desktop MCP config')
 "
     log "$YELLOW" "Restart Claude Desktop to pick up the new tunnel URL."
     echo ""
+    fi
 fi
 
 # --- Start scraper (if requested) ---

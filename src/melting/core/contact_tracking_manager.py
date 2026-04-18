@@ -69,14 +69,11 @@ class ContactTrackingManager:
             return False
 
         # Event fires BEFORE untrack so handlers can read enrollment state
-        try:
-            await event_bus.emit(ContactUntracked(
-                user_id=user_id,
-                contact_id=contact_id,
-                was_enrolled=tracking.is_enrolled,
-            ))
-        except Exception as e:
-            app_logger.error(f"Event hook failed (untrack_contact): {e}")
+        await event_bus.emit(ContactUntracked(
+            user_id=user_id,
+            contact_id=contact_id,
+            was_enrolled=tracking.is_enrolled,
+        ))
 
         result = await contact_tracking_dao.untrack_contact(user_id, contact_id)
 
@@ -212,17 +209,14 @@ class ContactTrackingManager:
         app_logger.info(f"Contact marked as responded: {contact_id}, temp={temperature}")
 
         # Event: triggers respond task creation via event bus
-        try:
-            contact = await companies_dao.get_contact(contact_id)
-            contact_name = f"{contact.first_name} {contact.last_name}".strip() if contact else "Unknown"
-            await event_bus.emit(ContactResponded(
-                user_id=user_id,
-                contact_id=contact_id,
-                contact_name=contact_name,
-                company_id=contact.company_id if contact else None,
-            ))
-        except Exception as e:
-            app_logger.error(f"Event hook failed (mark_responded): {e}")
+        contact = await companies_dao.get_contact(contact_id)
+        contact_name = f"{contact.first_name} {contact.last_name}".strip() if contact else "Unknown"
+        await event_bus.emit(ContactResponded(
+            user_id=user_id,
+            contact_id=contact_id,
+            contact_name=contact_name,
+            company_id=contact.company_id if contact else None,
+        ))
 
         return updated
 

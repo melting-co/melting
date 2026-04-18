@@ -15,6 +15,7 @@ from melting.core.models.schemas import (
     ContactCompanyInfo,
     ContactTrackingInfo,
     InterestLevel,
+    InterviewResponse,
     JobActivityResponse,
     JobCompanyInfo,
     JobTrackingDetails,
@@ -256,7 +257,6 @@ class JobTracking(BaseModel):
 
     status: str = "saved"
     applied_at: Optional[datetime] = None
-    interview_date: Optional[datetime] = None
     notes: Optional[str] = None
     offer: Optional[Dict[str, Any]] = None
 
@@ -714,7 +714,7 @@ class FullTrackedJob(BaseModel):
     tracking: JobTrackingDetails
     company: Optional[JobCompanyInfo] = None
     activities: list[JobActivityResponse]
-    interviews: list = []
+    interviews: list[InterviewResponse] = []
 
     @classmethod
     def from_job_and_tracking(
@@ -723,6 +723,7 @@ class FullTrackedJob(BaseModel):
         tracking: JobTracking,
         company: Optional[Any],
         activities: list[JobActivity],
+        interviews: Optional[list["Interview"]] = None,
     ) -> "FullTrackedJob":
         return cls(
             id=job.id,
@@ -750,7 +751,6 @@ class FullTrackedJob(BaseModel):
             tracking=JobTrackingDetails(
                 status=tracking.status,
                 applied_at=tracking.applied_at.isoformat() if tracking.applied_at else None,
-                interview_date=tracking.interview_date.isoformat() if tracking.interview_date else None,
                 notes=tracking.notes,
                 offer_details=tracking.offer,
                 form_url=tracking.form_url,
@@ -768,7 +768,7 @@ class FullTrackedJob(BaseModel):
                 logo_url=company.logo_url,
             ) if company else None,
             activities=[JobActivityResponse.from_activity(a) for a in activities],
-            interviews=[],
+            interviews=[InterviewResponse.from_interview(i) for i in (interviews or [])],
         )
 
 

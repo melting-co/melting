@@ -5,7 +5,7 @@ Tests user job tracking and activity timeline operations.
 V2 Design: Separate tracking table with activities timeline.
 """
 import pytest
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 
 from melting.core.dao.job_tracking_dao import job_tracking_dao
 
@@ -283,61 +283,6 @@ class TestJobTrackingQueries:
         assert len(jobs) == 1
         assert jobs[0]["title"] == "Target Job"
 
-    @pytest.mark.asyncio
-    async def test_get_upcoming_interviews(self, test_user, test_company):
-        """Test getting jobs with upcoming interviews."""
-        from melting.core.dao.companies_dao import companies_dao
-
-        # Create jobs
-        job1 = await companies_dao.create_job({
-            "company_id": test_company.id,
-            "title": "Interview Soon",
-            "application_url": "https://jobs.test.com/1",
-        })
-        job2 = await companies_dao.create_job({
-            "company_id": test_company.id,
-            "title": "Interview Later",
-            "application_url": "https://jobs.test.com/2",
-        })
-        job3 = await companies_dao.create_job({
-            "company_id": test_company.id,
-            "title": "No Interview",
-            "application_url": "https://jobs.test.com/3",
-        })
-
-        # Track with interview dates
-        await job_tracking_dao.track_job(
-            user_id=test_user.id, job_id=job1.id, status="interviewing"
-        )
-        await job_tracking_dao.update_tracking(
-            user_id=test_user.id,
-            job_id=job1.id,
-            interview_date=datetime.now(timezone.utc) + timedelta(days=2),
-        )
-
-        await job_tracking_dao.track_job(
-            user_id=test_user.id, job_id=job2.id, status="interviewing"
-        )
-        await job_tracking_dao.update_tracking(
-            user_id=test_user.id,
-            job_id=job2.id,
-            interview_date=datetime.now(timezone.utc) + timedelta(days=14),  # More than 7 days
-        )
-
-        await job_tracking_dao.track_job(
-            user_id=test_user.id, job_id=job3.id, status="applied"
-        )
-
-        # Get upcoming interviews (within 7 days)
-        upcoming = await job_tracking_dao.get_upcoming_interviews(
-            user_id=test_user.id,
-            days_ahead=7,
-        )
-
-        assert len(upcoming) == 1
-        assert upcoming[0]["title"] == "Interview Soon"
-
-
 class TestJobActivities:
     """Tests for job activity timeline operations."""
 
@@ -575,15 +520,12 @@ class TestJobTrackingWorkflows:
         assert tracking.applied_at is not None
 
         # 3. Interview scheduled
-        interview_date = datetime.now(timezone.utc) + timedelta(days=3)
         tracking = await job_tracking_dao.update_tracking(
             user_id=test_user.id,
             job_id=test_job.id,
             status="interviewing",
-            interview_date=interview_date,
         )
         assert tracking.status == "interviewing"
-        assert tracking.interview_date is not None
 
         # 4. Receive offer
         offer = {"base_salary": 175000, "start_date": "2025-04-01"}

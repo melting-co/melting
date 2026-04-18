@@ -47,7 +47,7 @@ async def _on_job_status_changed(event: JobStatusChanged):
         await task_manager.complete_task_by_entity(
             user_id=event.user_id, type="application", job_id=event.job_id,
         )
-    if event.new_status in ("rejected", "withdrawn", "saved"):
+    if event.new_status in ("rejected", "withdrawn", "saved", "applied"):
         await task_manager.delete_tasks_by_entity(
             user_id=event.user_id, type="interview", job_id=event.job_id,
         )

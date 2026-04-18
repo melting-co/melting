@@ -4,13 +4,16 @@
  */
 
 import { useState, useEffect } from 'react';
-import { Building2, MapPin, DollarSign, Clock, Briefcase, ChevronRight, ExternalLink, Send, Flame, Thermometer, Snowflake, X, Bot, Eye, FileText, Download, Loader2, CalendarPlus } from 'lucide-react';
+import { Building2, MapPin, DollarSign, Clock, Briefcase, ChevronRight, ExternalLink, Send, Flame, Thermometer, Snowflake, X, Bot, Eye, FileText, Download, Loader2, CalendarPlus, CalendarX } from 'lucide-react';
 import { Button, Badge, Dialog, Textarea } from '@/components/ui';
 import { ApplyWorkflowModal, ScheduleInterviewModal } from '@/components/job/modals';
 import { ApplicationSnapshotModal } from './ApplicationSnapshotModal';
 import { COLUMN_COLORS, COLUMN_LABELS } from './KanbanComponents';
 import { useJobDocuments, useJobNotes, useInterviews } from '@/hooks';
-import type { TrackedJob, JobTrackingStatus } from '@/types';
+import { useAuthenticatedFetch } from '@/hooks/useAuthenticatedFetch';
+import { useToast } from '@/contexts/ToastContext';
+import { API_ENDPOINTS } from '@/lib/constants';
+import type { TrackedJob, JobTrackingStatus, Interview } from '@/types';
 
 // =============================================================================
 // Types
@@ -62,7 +65,7 @@ function getDaysInStage(job: TrackedJob): number {
   return Math.floor(ms / (1000 * 60 * 60 * 24));
 }
 
-function getNextAction(job: TrackedJob): { action: string; date: string } | null {
+function getNextAction(job: TrackedJob, nextInterview?: { date: string; type: string } | null): { action: string; date: string } | null {
   const status = job.tracking?.status;
 
   if (status === 'saved') {
@@ -71,10 +74,10 @@ function getNextAction(job: TrackedJob): { action: string; date: string } | null
   if (status === 'applied') {
     return { action: 'Follow up if no response', date: 'In 1 week' };
   }
-  if (status === 'interviewing' && job.next_interview) {
+  if (status === 'interviewing' && nextInterview) {
     return {
-      action: `${job.next_interview.type} scheduled`,
-      date: new Date(job.next_interview.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      action: `${nextInterview.type} scheduled`,
+      date: new Date(nextInterview.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
     };
   }
   if (status === 'offer') {
@@ -92,6 +95,7 @@ export function JobDetailModal({ job, open, onClose, onDataChanged }: JobDetailM
   const [showApplyModal, setShowApplyModal] = useState(false);
   const [showSnapshotModal, setShowSnapshotModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const { toast } = useToast();
   const { resume: tailoredResume, coverLetter: coverLetterDoc, isLoading: docsLoading, fetch: fetchDocs } = useJobDocuments(job?.id);
 
   // Notes state
@@ -102,11 +106,45 @@ export function JobDetailModal({ job, open, onClose, onDataChanged }: JobDetailM
     onDataChanged?.();
   });
 
-  // Interview scheduling
-  const { scheduleInterview, isLoading: isScheduling } = useInterviews(() => {
+  // Interview scheduling & cancellation
+  const [interviewRefetchKey, setInterviewRefetchKey] = useState(0);
+  const { scheduleInterview, cancelAllInterviews, isLoading: isScheduling } = useInterviews(() => {
     setShowScheduleModal(false);
+    setInterviewRefetchKey((k) => k + 1);
     onDataChanged?.();
   });
+  const [isCancellingInterview, setIsCancellingInterview] = useState(false);
+
+  // Fetch interviews for this job to populate next_interview
+  const authenticatedFetch = useAuthenticatedFetch();
+  const [nextInterview, setNextInterview] = useState<{ date: string; type: string } | null>(null);
+  useEffect(() => {
+    if (!open || !job?.id) {
+      setNextInterview(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await authenticatedFetch<{ status: string; data: { interviews: Interview[] } }>(
+          API_ENDPOINTS.TRACKING_JOBS.GET(job.id)
+        );
+        if (cancelled) return;
+        const interviews = response.data?.interviews ?? [];
+        const scheduled = interviews
+          .filter((i) => i.status === 'scheduled' || i.status === 'rescheduled')
+          .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime());
+        if (scheduled.length > 0) {
+          setNextInterview({ date: scheduled[0]!.scheduled_at, type: scheduled[0]!.interview_type });
+        } else {
+          setNextInterview(null);
+        }
+      } catch {
+        if (!cancelled) setNextInterview(null);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [open, job?.id, authenticatedFetch, interviewRefetchKey]);
 
   // Reset notes state when switching jobs
   useEffect(() => {
@@ -128,7 +166,7 @@ export function JobDetailModal({ job, open, onClose, onDataChanged }: JobDetailM
   const priority = getPriorityFromStatus(status);
   const salary = formatSalary(job.salary_min, job.salary_max);
   const daysInStage = getDaysInStage(job);
-  const nextAction = getNextAction(job);
+  const nextAction = getNextAction(job, nextInterview);
   const dateAdded = job.tracking?.created_at
     ? new Date(job.tracking.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
     : null;
@@ -222,6 +260,24 @@ export function JobDetailModal({ job, open, onClose, onDataChanged }: JobDetailM
               <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Next Action</p>
               <p className="text-sm text-primary font-medium">{nextAction.action}</p>
               <p className="text-xs text-muted-foreground mt-0.5">Due {nextAction.date}</p>
+            </div>
+          )}
+
+          {/* No interview scheduled notice */}
+          {status === 'interviewing' && !nextInterview && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-foreground">No interview scheduled</p>
+                <p className="text-xs text-muted-foreground mt-0.5">This job is in the interviewing stage but has no upcoming interview.</p>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs shrink-0 ml-3"
+                onClick={() => setShowScheduleModal(true)}
+              >
+                <CalendarPlus className="w-3 h-3 mr-1" /> Schedule
+              </Button>
             </div>
           )}
 
@@ -331,6 +387,29 @@ export function JobDetailModal({ job, open, onClose, onDataChanged }: JobDetailM
                 onClick={() => setShowScheduleModal(true)}
               >
                 <CalendarPlus className="w-3.5 h-3.5 mr-1.5" /> Schedule Interview
+              </Button>
+            )}
+            {status === 'interviewing' && nextInterview && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs text-destructive hover:text-destructive"
+                disabled={isCancellingInterview}
+                onClick={async () => {
+                  setIsCancellingInterview(true);
+                  const success = await cancelAllInterviews(job.id);
+                  setIsCancellingInterview(false);
+                  if (success) {
+                    toast({ title: 'Interview cancelled', description: 'All scheduled interviews for this job have been cleared.', variant: 'success' });
+                    onClose();
+                  }
+                }}
+              >
+                {isCancellingInterview ? (
+                  <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Cancelling...</>
+                ) : (
+                  <><CalendarX className="w-3.5 h-3.5 mr-1.5" /> Cancel Interview</>
+                )}
               </Button>
             )}
             {(applicationState === 'submitted' || applicationState === 'draft') && status !== 'saved' && (

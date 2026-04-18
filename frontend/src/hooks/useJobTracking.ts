@@ -211,7 +211,35 @@ export function useInterviews(onSuccess?: () => void) {
     [authenticatedFetch, onSuccess]
   );
 
-  return { scheduleInterview, completeInterview, cancelInterview, isLoading, error };
+  const cancelAllInterviews = useCallback(
+    async (jobId: string): Promise<boolean> => {
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const response = await authenticatedFetch<ApiResponse<void>>(
+          API_ENDPOINTS.TRACKING_JOBS.CLEAR_INTERVIEW(jobId),
+          { method: 'DELETE' }
+        );
+
+        if (response.status === 'success') {
+          onSuccess?.();
+          return true;
+        } else {
+          setError(response.message ?? 'Failed to clear interview');
+          return false;
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to clear interview');
+        return false;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [authenticatedFetch, onSuccess]
+  );
+
+  return { scheduleInterview, completeInterview, cancelInterview, cancelAllInterviews, isLoading, error };
 }
 
 // =============================================================================

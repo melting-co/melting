@@ -191,7 +191,6 @@ class JobTrackingDetails(BaseModel):
     """Nested tracking details for FullTrackedJob."""
     status: str
     applied_at: Optional[str] = None
-    interview_date: Optional[str] = None
     notes: Optional[str] = None
     offer_details: Optional[Dict[str, Any]] = None
     form_url: Optional[str] = None

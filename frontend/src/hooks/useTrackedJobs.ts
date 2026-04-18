@@ -46,7 +46,6 @@ export interface TrackedJobRecord {
   status: JobTrackingStatus;
   notes?: string | null;
   applied_at?: string | null;
-  interview_date?: string | null;
   offer?: Record<string, unknown> | null;
   title?: string;
   company_name?: string;

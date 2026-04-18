@@ -213,7 +213,6 @@ class TestStatusUpdates:
         mock_result.job_id = "job-123"
         mock_result.status = "applied"
         mock_result.applied_at = now
-        mock_result.interview_date = None
         mock_result.notes = None
         mock_result.offer = None
         mock_result.form_url = None
@@ -224,10 +223,14 @@ class TestStatusUpdates:
         mock_result.created_at = now
         mock_result.updated_at = now
 
-        with patch("melting.core.job_tracking_manager.job_tracking_dao") as mock_dao:
+        with patch("melting.core.job_tracking_manager.job_tracking_dao") as mock_dao, \
+             patch("melting.core.job_tracking_manager.interview_dao") as mock_interview_dao, \
+             patch("melting.core.job_tracking_manager.event_bus") as mock_event_bus:
             mock_dao.get_tracked_job = AsyncMock(return_value=mock_current)
             mock_dao.mark_application_submitted = AsyncMock(return_value=mock_result)
             mock_dao.create_activity = AsyncMock()
+            mock_interview_dao.get_by_job = AsyncMock(return_value=[])
+            mock_event_bus.emit = AsyncMock()
 
             result = await mgr.update_tracking(user_id="user-123", job_id="job-123", status="applied")
 

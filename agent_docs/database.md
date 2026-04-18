@@ -110,7 +110,6 @@ User's tracked jobs. Composite PK: (user_id, job_id).
 | job_id | UUID | FK to jobs |
 | status | VARCHAR(50) | saved/applied/interviewing/offer/rejected/withdrawn |
 | applied_at | TIMESTAMPTZ | When applied |
-| interview_date | TIMESTAMPTZ | Next interview date |
 | notes | TEXT | User notes |
 | offer | JSONB | Offer details: salary, equity, bonus, start_date, deadline |
 | form_url | TEXT | Actual application form URL (discovered by extension) |
