@@ -11,24 +11,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { API_ENDPOINTS } from '@/lib/constants';
-import type {
-  SSETextDelta,
-  SSEToolCallStart,
-  SSEToolResult,
-  SSEUsage,
-  SSEDone,
-  SSEError,
-} from '@/types';
-
-export interface SSECallbacks {
-  onTextDelta: (event: SSETextDelta) => void;
-  onToolCallStart: (event: SSEToolCallStart) => void;
-  onToolResult: (event: SSEToolResult) => void;
-  onUsage: (event: SSEUsage) => void;
-  onDone: (event: SSEDone) => void;
-  onError: (event: SSEError) => void;
-  onReconnect?: () => void;
-}
+import type { SSECallbacks } from '@/types';
 
 const MAX_BACKOFF_MS = 30_000;
 

@@ -14,6 +14,7 @@ import { useAuthenticatedFetch } from '@/hooks';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { ApplicationDraft } from '@/hooks/useTrackedJobs';
 import type { Task } from '@/types/task';
+import type { ApiResponse } from '@/types/api';
 
 // =============================================================================
 // Types
@@ -23,12 +24,6 @@ interface DraftSummary {
   fieldCount: number;
   hasResume: boolean;
   successCount: number;
-}
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
 }
 
 interface JobTrackingDetails {

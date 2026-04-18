@@ -10,6 +10,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { Company, Job, Contact, NewsArticle } from '@/types';
+import type { ApiResponse } from '@/types/api';
 
 // =============================================================================
 // Backend Response Types
@@ -85,12 +86,6 @@ interface BackendContact {
   seniority: string | null;
   created_at: string;
   updated_at: string;
-}
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
 }
 
 // =============================================================================

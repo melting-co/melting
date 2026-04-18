@@ -10,6 +10,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { TrackedJob, PipelineSummary, JobTrackingStatus } from '@/types';
+import type { ApiResponse } from '@/types/api';
 
 /** Default page size for column pagination */
 const DEFAULT_PAGE_SIZE = 20;
@@ -17,12 +18,6 @@ const DEFAULT_PAGE_SIZE = 20;
 // =============================================================================
 // Types
 // =============================================================================
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
-}
 
 /** Backend response shape from GET /api/tracking/jobs */
 interface BackendTrackedJob {

@@ -126,6 +126,20 @@ export interface SSEError {
   message: string;
 }
 
+/** Callbacks for SSE event handling, used by useAgentSSE and AgentConnectionContext. */
+export interface SSECallbacks {
+  onTextDelta: (event: SSETextDelta) => void;
+  onToolCallStart: (event: SSEToolCallStart) => void;
+  onToolResult: (event: SSEToolResult) => void;
+  onUsage: (event: SSEUsage) => void;
+  onDone: (event: SSEDone) => void;
+  onError: (event: SSEError) => void;
+  onReconnect?: () => void;
+}
+
+/** SSE subscriber with required onReconnect, used by AgentConnectionContext subscribers. */
+export type SSESubscriber = Required<SSECallbacks>;
+
 // =============================================================================
 // Canvas Cards (frontend-only state)
 // =============================================================================

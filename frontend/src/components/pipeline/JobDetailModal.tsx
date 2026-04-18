@@ -379,7 +379,7 @@ export function JobDetailModal({ job, open, onClose, onDataChanged }: JobDetailM
                 )}
               </Button>
             )}
-            {(status === 'applied' || status === 'interviewing') && (
+            {status === 'interviewing' && (
               <Button
                 size="sm"
                 variant="outline"

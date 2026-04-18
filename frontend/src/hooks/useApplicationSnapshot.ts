@@ -2,12 +2,7 @@ import { useState, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { ApplicationSnapshot } from '@/types';
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
-}
+import type { ApiResponse } from '@/types/api';
 
 export function useApplicationSnapshot(jobId: string | undefined) {
   const [snapshot, setSnapshot] = useState<ApplicationSnapshot | null>(null);

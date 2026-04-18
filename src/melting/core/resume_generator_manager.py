@@ -168,9 +168,9 @@ class ResumeGeneratorManager:
         job_requirements: List[str] = []
         job_skills: List[str] = []
         if job.enrichment:
-            job_description = job.enrichment.get("description") or None
-            job_requirements = job.enrichment.get("requirements") or []
-            job_skills = job.enrichment.get("skills") or []
+            job_description = job.enrichment.description
+            job_requirements = job.enrichment.requirements or []
+            job_skills = job.enrichment.skills or []
 
         draft = await job_tracking_dao.get_application_draft(job_id, user_id)
         cached = _get_cached_resume(draft)

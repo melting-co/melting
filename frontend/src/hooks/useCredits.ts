@@ -1,16 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
+import type { ApiResponse } from '@/types/api';
 
 interface CreditInfo {
   credit_balance_cents: number;
   total_spent_cents: number;
-}
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
 }
 
 interface UseCreditsResult {

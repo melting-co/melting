@@ -22,8 +22,12 @@ from melting.core.exceptions import (
     ResourceNotFoundException,
     ValidationException,
 )
-from melting.core.models.entities import FullTrackedJob, JobTracking
-from melting.core.models.schemas import JobActivityResponse, TrackedJobsResponse
+from melting.core.models.entities import JobTracking
+from melting.core.models.schemas import (
+    FullTrackedJob,
+    JobActivityResponse,
+    TrackedJobsResponse,
+)
 from melting.infra.logging import app_logger
 
 

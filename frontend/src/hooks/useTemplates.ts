@@ -11,6 +11,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
+import type { ApiResponse } from '@/types/api';
 import type {
   Template,
   RenderedTemplate,
@@ -26,12 +27,6 @@ import type {
 // =============================================================================
 // Types
 // =============================================================================
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
-}
 
 interface TemplateFilters {
   channel?: TemplateChannel;

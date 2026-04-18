@@ -10,6 +10,7 @@
 import { useState, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
+import type { ApiResponse } from '@/types/api';
 
 // =============================================================================
 // Types
@@ -43,12 +44,6 @@ interface JobTrackingRecord {
   offer_details: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
-}
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
 }
 
 interface MutationState {

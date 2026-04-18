@@ -273,8 +273,8 @@ class TestOffers:
         )
 
         assert result.status == "offer"
-        assert result.offer["salary"] == 180000
-        assert result.offer["equity"] == "0.1%"
+        assert result.offer.salary == 180000
+        assert result.offer.equity == "0.1%"
 
     @pytest.mark.asyncio
     async def test_record_offer_creates_activity(self, job_tracking_manager, test_user, test_job, tracked_job):

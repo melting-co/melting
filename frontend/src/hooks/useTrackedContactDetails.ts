@@ -9,6 +9,7 @@ import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 
 import type { ContactWarmth } from '@/types';
+import type { ApiResponse } from '@/types/api';
 
 interface TrackingDetails {
   id: string;
@@ -42,12 +43,6 @@ interface ApiResponseData {
   created_at: string;
 }
 
-interface ApiResponse {
-  status: 'success' | 'failed';
-  data?: ApiResponseData;
-  message?: string;
-}
-
 interface UseTrackedContactDetailsResult {
   tracking: TrackingDetails | null;
   isLoading: boolean;
@@ -74,7 +69,7 @@ export function useTrackedContactDetails(
     setError(null);
 
     try {
-      const response = await authenticatedFetch<ApiResponse>(
+      const response = await authenticatedFetch<ApiResponse<ApiResponseData>>(
         API_ENDPOINTS.TRACKING_CONTACTS.GET(contactId)
       );
 

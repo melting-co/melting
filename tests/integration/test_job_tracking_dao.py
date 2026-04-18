@@ -90,8 +90,8 @@ class TestJobTrackingCRUD:
         )
 
         assert tracking.status == "offer"
-        assert tracking.offer["base_salary"] == 180000
-        assert tracking.offer["equity"] == "0.1%"
+        assert tracking.offer.base_salary == 180000
+        assert tracking.offer.equity == "0.1%"
 
 
 class TestJobTrackingQueries:
@@ -536,7 +536,7 @@ class TestJobTrackingWorkflows:
             offer=offer,
         )
         assert tracking.status == "offer"
-        assert tracking.offer["base_salary"] == 175000
+        assert tracking.offer.base_salary == 175000
 
     @pytest.mark.asyncio
     async def test_job_rejection_workflow(self, test_user, test_job):
@@ -733,7 +733,7 @@ class TestApplicationAutomation:
         assert tracking.application_state == "draft"  # Auto-set to draft
         assert tracking.form_url == "https://boards.greenhouse.io/test/jobs/456"
         assert tracking.application_draft is not None
-        assert tracking.application_draft["fill_values"]["first_name"] == "John"
+        assert tracking.application_draft.fill_values["first_name"] == "John"
 
     @pytest.mark.asyncio
     async def test_save_application_draft_preserves_state(self, test_user, test_job):

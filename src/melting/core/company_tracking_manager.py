@@ -24,17 +24,15 @@ from melting.core.dao.contact_tracking_dao import contact_tracking_dao
 from melting.core.dao.job_tracking_dao import job_tracking_dao
 from melting.core.events import CompanyUntracked, event_bus
 from melting.core.exceptions import ResourceNotFoundException, ValidationException
-from melting.core.models.entities import (
-    CompanyTracking,
-    TrackedCompanyWithDetails,
-    TrackedCompanyWithStats,
-)
+from melting.core.models.entities import CompanyTracking
 from melting.core.models.schemas import (
     ContactStats,
     JobStats,
     PursuitStatus,
     TimelineActivity,
     TrackedCompaniesResponse,
+    TrackedCompanyWithDetails,
+    TrackedCompanyWithStats,
 )
 from melting.infra.logging import app_logger
 

@@ -27,7 +27,7 @@ import type {
   StepOverride,
 } from '../types';
 import { ONBOARDING_STEPS } from '../types';
-import type { UpdateProfileRequest } from '@/hooks/useProfile';
+import type { UpdateProfileRequest } from '@/types/user';
 
 // =============================================================================
 // Constants

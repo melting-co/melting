@@ -15,16 +15,11 @@ import { useState, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { SendEmailRequest, SaveDraftRequest, ContactThread } from '@/types';
+import type { ApiResponse } from '@/types/api';
 
 // =============================================================================
 // Types
 // =============================================================================
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
-}
 
 interface UseContactOutreachResult {
   // Thread picker

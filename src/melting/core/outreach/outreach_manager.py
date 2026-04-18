@@ -27,13 +27,14 @@ from melting.core.exceptions import (
     ResourceNotFoundException,
     ValidationException,
 )
-from melting.core.models.entities import ContactTracking, PendingDraft
+from melting.core.models.entities import ContactTracking
 from melting.core.models.schemas import (
     ContactThread,
     DraftResult,
     InboxProcessingResult,
     OutreachMessageResponse,
     OutreachTemplateResponse,
+    PendingDraft,
     SendResult,
     SequenceResponse,
 )
@@ -227,7 +228,7 @@ class OutreachManager:
         if not sequence:
             raise ResourceNotFoundException("Sequence not found")
 
-        steps = sequence.steps
+        steps = [step.model_dump() for step in sequence.steps]
         if step_number < 1 or step_number > len(steps):
             raise ValidationException(f"Invalid step number: {step_number}")
 

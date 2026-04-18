@@ -8,6 +8,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
+import type { ApiResponse } from '@/types/api';
 
 export interface SequenceStep {
   step_number: number;
@@ -36,12 +37,6 @@ interface UseSequencesResult {
   isLoading: boolean;
   error: string | null;
   refetch: () => Promise<void>;
-}
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
 }
 
 export function useSequences(companyId: string | undefined): UseSequencesResult {

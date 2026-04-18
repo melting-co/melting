@@ -629,7 +629,7 @@ class TestContactEnrich:
 
             assert result.enriched_at is not None
             assert result.enrichment is not None
-            assert result.enrichment["headline"] == "Engineering Manager at Test Company"
+            assert result.enrichment.headline == "Engineering Manager at Test Company"
             mock_apollo.enrich_person.assert_called_once()
 
     @pytest.mark.asyncio
@@ -1142,7 +1142,7 @@ class TestJobEnrichmentWebhook:
         job = await companies_dao.get_job(test_job.id)
         assert job.enrichment_status == "complete"
         assert job.enrichment is not None
-        assert job.enrichment["description"] == "A great job opportunity"
+        assert job.enrichment.description == "A great job opportunity"
 
     @pytest.mark.asyncio
     async def test_job_enrichment_webhook_success_extraction_fails(self, test_job):

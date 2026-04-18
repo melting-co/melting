@@ -9,6 +9,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
+import type { ApiResponse } from '@/types/api';
 
 // =============================================================================
 // Types
@@ -17,12 +18,6 @@ import { API_ENDPOINTS } from '@/lib/constants';
 interface GmailStatus {
   connected: boolean;
   email: string | null;
-}
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
 }
 
 // =============================================================================

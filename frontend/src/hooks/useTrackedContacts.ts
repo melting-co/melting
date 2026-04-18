@@ -9,6 +9,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { ContactWarmth } from '@/types';
+import type { ApiResponse } from '@/types/api';
 
 export interface TrackedContactRecord {
   id: string;
@@ -26,12 +27,6 @@ export interface TrackedContactRecord {
   last_response_at?: string | null;
   created_at?: string;
   updated_at?: string;
-}
-
-interface ApiResponse {
-  status: 'success' | 'failed';
-  data?: TrackedContactRecord[] | { contacts: TrackedContactRecord[] };
-  message?: string;
 }
 
 interface UseTrackedContactsResult {
@@ -59,7 +54,7 @@ export function useTrackedContacts(companyId: string | undefined): UseTrackedCon
     setError(null);
 
     try {
-      const response = await authenticatedFetch<ApiResponse>(
+      const response = await authenticatedFetch<ApiResponse<TrackedContactRecord[] | { contacts: TrackedContactRecord[] }>>(
         `${API_ENDPOINTS.TRACKING_CONTACTS.LIST}?company_id=${companyId}`
       );
 

@@ -798,7 +798,7 @@ function JobOverviewContent({ job, salary, locationCity, description, requiremen
             </>
           )}
         </Button>
-        {isSaved && onScheduleInterview && (
+        {onScheduleInterview && trackingRecord?.status === 'interviewing' && (
           <Button
             size="sm"
             variant="secondary"

@@ -121,7 +121,7 @@ class UpdateJobNotesRequest(BaseModel):
 
 class ScheduleJobInterviewRequest(BaseModel):
     """Schedule interview for a job request"""
-    interview_date: datetime
+    scheduled_at: datetime
     interview_type: Optional[str] = None
     interviewer: Optional[str] = None
 

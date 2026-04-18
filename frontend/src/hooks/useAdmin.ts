@@ -9,16 +9,11 @@ import { useAuthenticatedFetch } from './useAuthenticatedFetch';
 import { API_ENDPOINTS } from '@/lib/constants';
 import type { AdminUser, PlatformStats, UsageStats } from '@/types/admin';
 import type { Application, ApplicationStatus } from '@/types/application';
+import type { ApiResponse } from '@/types/api';
 
 // =============================================================================
 // Types
 // =============================================================================
-
-interface ApiResponse<T> {
-  status: 'success' | 'failed';
-  data?: T;
-  message?: string;
-}
 
 // =============================================================================
 // useAdminUsers Hook

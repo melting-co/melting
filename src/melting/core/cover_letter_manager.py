@@ -82,8 +82,8 @@ class CoverLetterManager:
         job_description = None
         job_requirements: List[str] = []
         if job.enrichment:
-            job_description = job.enrichment.get("description") or None
-            job_requirements = job.enrichment.get("requirements") or []
+            job_description = job.enrichment.description
+            job_requirements = job.enrichment.requirements or []
 
         draft = await job_tracking_dao.get_application_draft(job_id, user_id)
         cached_cl = _get_cached_cover_letter(draft)

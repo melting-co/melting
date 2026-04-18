@@ -44,6 +44,17 @@ class InterviewManager:
                 f"Must be one of: {', '.join(sorted(INTERVIEW_TYPES))}"
             )
 
+        # Guard: only allow scheduling for jobs already in interviewing status
+        if job_id:
+            tracking = await job_tracking_dao.get_tracked_job(user_id, job_id)
+            if not tracking:
+                raise ResourceNotFoundException(f"Job {job_id} is not tracked")
+            if tracking.status != "interviewing":
+                raise ValidationException(
+                    f"Cannot schedule interview: job status is '{tracking.status}', "
+                    f"must be 'interviewing'"
+                )
+
         interview = await interview_dao.create(
             user_id=user_id,
             company_id=company_id,
@@ -56,14 +67,6 @@ class InterviewManager:
             round_number=round_number,
             prep_notes=prep_notes,
         )
-
-        # Auto-update job status to "interviewing" if linked to a job
-        if job_id:
-            await job_tracking_dao.update_tracking(
-                user_id=user_id,
-                job_id=job_id,
-                status="interviewing",
-            )
 
         # Event: triggers task creation via event bus
         company = await companies_dao.get_by_id(company_id)

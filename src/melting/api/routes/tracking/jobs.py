@@ -363,7 +363,7 @@ async def schedule_interview(
     result = await interview_manager.schedule(
         user_id=current_user.user_id,
         company_id=job.company_id,
-        scheduled_at=request.interview_date,
+        scheduled_at=request.scheduled_at,
         interview_type=request.interview_type or "other",
         job_id=job_id,
     )
