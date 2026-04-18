@@ -12,6 +12,9 @@ class TestScheduleInterview:
     @pytest.mark.asyncio
     async def test_schedule_interview(self, test_user, test_company, test_job):
         """Test scheduling an interview with valid data."""
+        from melting.core.dao.job_tracking_dao import job_tracking_dao
+        await job_tracking_dao.track_job(test_user.id, test_job.id, status="interviewing")
+
         scheduled = datetime.now(timezone.utc) + timedelta(days=3)
         result = await interview_manager.schedule(
             user_id=test_user.id,
@@ -42,6 +45,35 @@ class TestScheduleInterview:
                 company_id=test_company.id,
                 scheduled_at=scheduled,
                 interview_type="invalid_type",
+            )
+
+    @pytest.mark.asyncio
+    async def test_schedule_rejects_non_interviewing_status(self, test_user, test_company, test_job):
+        """Test scheduling raises ValidationException when job status is not 'interviewing'."""
+        from melting.core.dao.job_tracking_dao import job_tracking_dao
+        await job_tracking_dao.track_job(test_user.id, test_job.id, status="saved")
+
+        scheduled = datetime.now(timezone.utc) + timedelta(days=3)
+        with pytest.raises(ValidationException, match="must be 'interviewing'"):
+            await interview_manager.schedule(
+                user_id=test_user.id,
+                company_id=test_company.id,
+                scheduled_at=scheduled,
+                interview_type="technical",
+                job_id=test_job.id,
+            )
+
+    @pytest.mark.asyncio
+    async def test_schedule_rejects_untracked_job(self, test_user, test_company, test_job):
+        """Test scheduling raises ResourceNotFoundException when job is not tracked."""
+        scheduled = datetime.now(timezone.utc) + timedelta(days=3)
+        with pytest.raises(ResourceNotFoundException, match="not tracked"):
+            await interview_manager.schedule(
+                user_id=test_user.id,
+                company_id=test_company.id,
+                scheduled_at=scheduled,
+                interview_type="technical",
+                job_id=test_job.id,
             )
 
     @pytest.mark.asyncio
@@ -238,6 +270,9 @@ class TestInterviewQueries:
     @pytest.mark.asyncio
     async def test_get_by_job(self, test_user, test_company, test_job):
         """Test getting interviews by job."""
+        from melting.core.dao.job_tracking_dao import job_tracking_dao
+        await job_tracking_dao.track_job(test_user.id, test_job.id, status="interviewing")
+
         scheduled = datetime.now(timezone.utc) + timedelta(days=3)
         await interview_manager.schedule(
             user_id=test_user.id,

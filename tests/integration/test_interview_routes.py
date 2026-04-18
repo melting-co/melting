@@ -24,6 +24,9 @@ class TestScheduleInterview:
 
     @pytest.mark.asyncio
     async def test_schedule_interview(self, client, test_user, test_company, test_job):
+        from melting.core.dao.job_tracking_dao import job_tracking_dao
+        await job_tracking_dao.track_job(test_user.id, test_job.id, status="interviewing")
+
         token = _make_jwt(test_user.id, test_user.email)
         scheduled = (datetime.now(timezone.utc) + timedelta(days=3)).isoformat()
 

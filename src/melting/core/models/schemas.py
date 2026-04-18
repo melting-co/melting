@@ -18,6 +18,7 @@ from melting.core.models.utils import convert_uuid, jsonb_to_dict
 if TYPE_CHECKING:
     from melting.core.models.entities import (
         ContactTracking,
+        Interview,
         Job,
         JobActivity,
         JobTracking,
@@ -938,7 +939,7 @@ class FullTrackedJob(BaseModel):
     tracking: JobTrackingDetails
     company: Optional[JobCompanyInfo] = None
     activities: list[JobActivityResponse]
-    interviews: list = []
+    interviews: list[InterviewResponse] = []
 
     @classmethod
     def from_job_and_tracking(
@@ -947,7 +948,8 @@ class FullTrackedJob(BaseModel):
         tracking: JobTracking,
         company: Optional[Any],
         activities: list[JobActivity],
-    ) -> FullTrackedJob:
+        interviews: Optional[list["Interview"]] = None,
+    ) -> "FullTrackedJob":
         return cls(
             id=job.id,
             company_id=job.company_id,
@@ -974,7 +976,6 @@ class FullTrackedJob(BaseModel):
             tracking=JobTrackingDetails(
                 status=tracking.status,
                 applied_at=tracking.applied_at.isoformat() if tracking.applied_at else None,
-                interview_date=tracking.interview_date.isoformat() if tracking.interview_date else None,
                 notes=tracking.notes,
                 offer_details=tracking.offer.model_dump() if tracking.offer else None,
                 form_url=tracking.form_url,
@@ -992,7 +993,7 @@ class FullTrackedJob(BaseModel):
                 logo_url=company.logo_url,
             ) if company else None,
             activities=[JobActivityResponse.from_activity(a) for a in activities],
-            interviews=[],
+            interviews=[InterviewResponse.from_interview(i) for i in (interviews or [])],
         )
 
 
