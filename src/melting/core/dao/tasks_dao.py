@@ -27,8 +27,8 @@ class TasksDAO(BaseDAO):
         async def query(conn):
             row = await conn.fetchrow(
                 """
-                INSERT INTO tasks (user_id, title, type, priority, status, description,
-                                   due_date, company_id, job_id, contact_id, source_id)
+                INSERT INTO user_tasks (user_id, title, type, priority, status, description,
+                                       due_date, company_id, job_id, contact_id, source_id)
                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                 RETURNING *
                 """,
@@ -42,7 +42,7 @@ class TasksDAO(BaseDAO):
     async def get_by_id(self, user_id: str, task_id: str) -> Optional[Task]:
         async def query(conn):
             row = await conn.fetchrow(
-                "SELECT * FROM tasks WHERE id = $1 AND user_id = $2",
+                "SELECT * FROM user_tasks WHERE id = $1 AND user_id = $2",
                 task_id, user_id,
             )
             return Task(**dict(row)) if row else None
@@ -113,7 +113,7 @@ class TasksDAO(BaseDAO):
                 SELECT t.*,
                        c.name AS company_name,
                        co.first_name || ' ' || co.last_name AS contact_name
-                FROM tasks t
+                FROM user_tasks t
                 LEFT JOIN companies c ON c.id = t.company_id
                 LEFT JOIN contacts co ON co.id = t.contact_id
                 WHERE
@@ -139,13 +139,13 @@ class TasksDAO(BaseDAO):
 
             if not update_parts:
                 row = await conn.fetchrow(
-                    "SELECT * FROM tasks WHERE id = $1 AND user_id = $2",
+                    "SELECT * FROM user_tasks WHERE id = $1 AND user_id = $2",
                     task_id, user_id,
                 )
                 return Task(**dict(row)) if row else None
 
             set_clause = ", ".join(update_parts)
-            query_str = "UPDATE tasks SET " + set_clause + " WHERE id = $1 AND user_id = $2 RETURNING *"
+            query_str = "UPDATE user_tasks SET " + set_clause + " WHERE id = $1 AND user_id = $2 RETURNING *"
             row = await conn.fetchrow(query_str, *values)
             return Task(**dict(row)) if row else None
 
@@ -154,7 +154,7 @@ class TasksDAO(BaseDAO):
     async def delete(self, task_id: str, user_id: str) -> bool:
         async def query(conn):
             result = await conn.execute(
-                "DELETE FROM tasks WHERE id = $1 AND user_id = $2",
+                "DELETE FROM user_tasks WHERE id = $1 AND user_id = $2",
                 task_id, user_id,
             )
             return result == "DELETE 1"
@@ -164,7 +164,7 @@ class TasksDAO(BaseDAO):
     async def delete_by_job(self, user_id: str, job_id: str) -> int:
         async def query(conn):
             result = await conn.execute(
-                "DELETE FROM tasks WHERE user_id = $1 AND job_id = $2",
+                "DELETE FROM user_tasks WHERE user_id = $1 AND job_id = $2",
                 user_id, job_id,
             )
             return int(result.split(" ")[1])
@@ -174,7 +174,7 @@ class TasksDAO(BaseDAO):
     async def delete_by_contact(self, user_id: str, contact_id: str) -> int:
         async def query(conn):
             result = await conn.execute(
-                "DELETE FROM tasks WHERE user_id = $1 AND contact_id = $2",
+                "DELETE FROM user_tasks WHERE user_id = $1 AND contact_id = $2",
                 user_id, contact_id,
             )
             return int(result.split(" ")[1])
@@ -184,7 +184,7 @@ class TasksDAO(BaseDAO):
     async def delete_by_company(self, user_id: str, company_id: str) -> int:
         async def query(conn):
             result = await conn.execute(
-                "DELETE FROM tasks WHERE user_id = $1 AND company_id = $2",
+                "DELETE FROM user_tasks WHERE user_id = $1 AND company_id = $2",
                 user_id, company_id,
             )
             return int(result.split(" ")[1])
@@ -194,7 +194,7 @@ class TasksDAO(BaseDAO):
     async def delete_by_source(self, user_id: str, source_id: str) -> int:
         async def query(conn):
             result = await conn.execute(
-                "DELETE FROM tasks WHERE user_id = $1 AND source_id = $2",
+                "DELETE FROM user_tasks WHERE user_id = $1 AND source_id = $2",
                 user_id, source_id,
             )
             return int(result.split(" ")[1])
@@ -228,7 +228,7 @@ class TasksDAO(BaseDAO):
                 param_num += 1
 
             where_clause = " AND ".join(conditions)
-            query_str = "UPDATE tasks SET status = 'completed', completed_at = NOW() WHERE " + where_clause
+            query_str = "UPDATE user_tasks SET status = 'completed', completed_at = NOW() WHERE " + where_clause
             result = await conn.execute(query_str, *values)
             return int(result.split(" ")[1])
 
@@ -261,7 +261,7 @@ class TasksDAO(BaseDAO):
                 param_num += 1
 
             where_clause = " AND ".join(conditions)
-            query_str = "SELECT * FROM tasks WHERE " + where_clause
+            query_str = "SELECT * FROM user_tasks WHERE " + where_clause
             row = await conn.fetchrow(query_str, *values)
             return Task(**dict(row)) if row else None
 
@@ -273,7 +273,7 @@ class TasksDAO(BaseDAO):
         async def query(conn):
             result = await conn.execute(
                 """
-                UPDATE tasks SET title = $1
+                UPDATE user_tasks SET title = $1
                 WHERE user_id = $2 AND type = $3 AND job_id = $4
                   AND status NOT IN ('completed', 'skipped')
                 """,
@@ -288,7 +288,7 @@ class TasksDAO(BaseDAO):
             rows = await conn.fetch(
                 """
                 SELECT type, COUNT(*) AS type_count
-                FROM tasks
+                FROM user_tasks
                 WHERE user_id = $1
                   AND status NOT IN ('completed', 'skipped')
                 GROUP BY type
@@ -301,7 +301,7 @@ class TasksDAO(BaseDAO):
                 SELECT
                     COUNT(*) AS total,
                     COUNT(*) FILTER (WHERE status IN ('completed', 'skipped')) AS completed
-                FROM tasks WHERE user_id = $1
+                FROM user_tasks WHERE user_id = $1
                 """,
                 user_id,
             )
@@ -318,7 +318,7 @@ class TasksDAO(BaseDAO):
     async def delete_by_type_and_job(self, user_id: str, type: str, job_id: str) -> int:
         async def query(conn):
             result = await conn.execute(
-                "DELETE FROM tasks WHERE user_id = $1 AND type = $2 AND job_id = $3",
+                "DELETE FROM user_tasks WHERE user_id = $1 AND type = $2 AND job_id = $3",
                 user_id, type, job_id,
             )
             return int(result.split(" ")[1])

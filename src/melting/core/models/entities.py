@@ -142,7 +142,7 @@ class Company(BaseModel):
     enrichment: Optional[CompanyEnrichment] = None
     enriched_at: Optional[datetime] = None
 
-    @field_validator('enrichment', 'research_report', 'signals', mode='before')
+    @field_validator('enrichment', 'research_report', 'signals_snapshot', mode='before')
     @classmethod
     def parse_jsonb(cls, v):
         if v is None:
@@ -158,7 +158,7 @@ class Company(BaseModel):
     blog_url: Optional[str] = None
     news_updated_at: Optional[datetime] = None
 
-    signals: Optional[CompanySignals] = None
+    signals_snapshot: Optional[CompanySignals] = None
     signals_updated_at: Optional[datetime] = None
 
     created_at: datetime
@@ -649,7 +649,7 @@ class NewsArticle(BaseModel):
 
 
 class Application(BaseModel):
-    """Maps to: applications table (user onboarding applications)"""
+    """Maps to: signup_applications table (user onboarding applications)"""
     id: str
 
     @field_validator('id', 'reviewed_by', mode='before')

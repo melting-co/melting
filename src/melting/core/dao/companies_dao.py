@@ -242,7 +242,7 @@ class CompaniesDAO(BaseDAO):
                 "news_error",
                 "blog_url",
                 "news_updated_at",
-                "signals",
+                "signals_snapshot",
                 "signals_updated_at",
             }
 
@@ -251,7 +251,7 @@ class CompaniesDAO(BaseDAO):
                     continue
 
                 # Handle JSONB fields
-                if field in {"enrichment", "research_report", "signals"}:
+                if field in {"enrichment", "research_report", "signals_snapshot"}:
                     value = dict_to_jsonb(value)
                     update_fields.append(f"{field} = ${param_num}::jsonb")
                 else:
