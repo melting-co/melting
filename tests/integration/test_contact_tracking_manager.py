@@ -1034,12 +1034,27 @@ class TestProcessInboxResponses:
         assert result2.responses_detected == 0
 
 
+async def _create_prior_thread(user_id: str, contact_id: str) -> None:
+    """Insert a sent message so _check_outreach_allowed sees prior history."""
+    from melting.core.dao.outreach_messages_dao import outreach_messages_dao
+
+    await outreach_messages_dao.create(
+        user_id=user_id,
+        contact_id=contact_id,
+        subject="Prior conversation",
+        body="Hello",
+        status="sent",
+        external_thread_id=f"thread_{uuid.uuid4().hex[:8]}",
+        external_message_id=f"msg_{uuid.uuid4().hex[:8]}",
+    )
+
+
 class TestSaveMessageDraft:
     """Tests for save_draft (unified draft API on OutreachManager)."""
 
     @pytest.mark.asyncio
     async def test_creates_one_off_draft_when_not_enrolled(self, user_with_gmail, test_contact, mock_channel_auth):
-        """Creates a one-off draft when contact is NOT enrolled in a sequence."""
+        """Creates a one-off draft when contact has prior history but is NOT enrolled."""
         from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach.outreach_manager import outreach_manager
 
@@ -1048,6 +1063,7 @@ class TestSaveMessageDraft:
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
+        await _create_prior_thread(user_with_gmail.id, test_contact.id)
 
         result = await outreach_manager.save_draft(
             user_id=user_with_gmail.id,
@@ -1102,6 +1118,7 @@ class TestSaveMessageDraft:
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
+        await _create_prior_thread(user_with_gmail.id, test_contact.id)
 
         result = await outreach_manager.save_draft(
             user_id=user_with_gmail.id,
@@ -1130,6 +1147,7 @@ class TestSendMessage:
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
+        await _create_prior_thread(user_with_gmail.id, test_contact.id)
 
         # Mock _send_via_channel
         mock_msg = MagicMock()
@@ -1196,11 +1214,12 @@ class TestSendMessage:
         from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach.outreach_manager import outreach_manager
 
-        # Track and create one-off draft
+        # Track and create one-off draft (with prior history so gate allows it)
         await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
+        await _create_prior_thread(user_with_gmail.id, test_contact.id)
         await outreach_manager.save_draft(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
@@ -1232,11 +1251,12 @@ class TestSendMessage:
         from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach.outreach_manager import outreach_manager
 
-        # Track and create one-off draft
+        # Track and create one-off draft (with prior history so gate allows it)
         await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
+        await _create_prior_thread(user_with_gmail.id, test_contact.id)
         await outreach_manager.save_draft(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
@@ -1269,11 +1289,12 @@ class TestSendMessage:
         from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach.outreach_manager import outreach_manager
 
-        # Track contact (no draft)
+        # Track contact (no draft, with prior history so gate allows it)
         await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
+        await _create_prior_thread(user_with_gmail.id, test_contact.id)
 
         # Try to send without subject/body - should fail
         with pytest.raises(ValidationException, match="subject and body required"):
@@ -1334,11 +1355,12 @@ class TestGetOutreachInbox:
         from melting.core.contact_tracking_manager import contact_tracking_manager
         from melting.core.outreach.outreach_manager import outreach_manager
 
-        # Track and create one-off draft
+        # Track and create one-off draft (with prior history so gate allows it)
         await contact_tracking_manager.track_contact(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
         )
+        await _create_prior_thread(user_with_gmail.id, test_contact.id)
         await outreach_manager.save_draft(
             user_id=user_with_gmail.id,
             contact_id=test_contact.id,
