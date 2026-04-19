@@ -209,6 +209,9 @@ export function ConversationView({
 
   const isLoading = isSending || isSaving || isSkipping || isPausing || isResuming || isPreviewing || !!deletingDraftId;
   const isPaused = contact.tracking?.status === 'paused';
+  const hasSentMessages = messages?.some(m => m.direction === 'sent') ?? false;
+  const isInActiveSequence = ['draft_pending', 'awaiting_response', 'paused'].includes(contact.tracking?.status ?? '');
+  const canComposeNew = hasSentMessages && !isInActiveSequence;
 
   // Handlers
   const handleEdit = () => {
@@ -772,9 +775,11 @@ export function ConversationView({
                 Resume Sequence
               </Button>
             )}
-            <Button variant="outline" className="flex-1" onClick={handleCompose}>
-              <Send className="w-4 h-4 mr-2" /> Compose New
-            </Button>
+            <span title={!canComposeNew ? "Complete a sequence before sending one-off emails" : undefined} className="flex-1">
+              <Button variant="outline" className="w-full" onClick={handleCompose} disabled={!canComposeNew}>
+                <Send className="w-4 h-4 mr-2" /> Compose New
+              </Button>
+            </span>
           </div>
         )}
 
