@@ -372,3 +372,11 @@ These are stored in the user's profile JSON and used by the MCP auto-apply tools
 ### Enrollment Status
 
 `draft_pending` → `awaiting_response` / `paused` → `NULL` (exhausted/unenrolled/responded)
+
+### Outreach Flow Rules
+
+First-contact outreach **must** go through a sequence. The outreach manager enforces this:
+
+- **`send_message` / `save_draft`**: Rejected with `ValidationException` if the contact has no active enrollment, no prior email threads, and no `external_thread_id`. Error: "First-contact outreach requires a sequence."
+- **`enroll_contact`**: Rejected if the contact already received outreach from a prior sequence (`times_contacted > 0`). Error: "has already received outreach from a sequence." If enrolled but never contacted (`times_contacted == 0`), auto-unenrolls first, then re-enrolls.
+- **Frontend**: "Compose New" button is disabled until the contact has sent messages and is not in an active sequence.

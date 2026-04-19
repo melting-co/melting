@@ -256,6 +256,16 @@ class OutreachManager:
         if not tracking:
             raise ResourceNotFoundException("Contact not tracked")
 
+        if tracking.sequence_id is not None:
+            if tracking.times_contacted > 0:
+                contact_for_err = await companies_dao.get_contact(contact_id)
+                contact_name = f"{contact_for_err.first_name} {contact_for_err.last_name}".strip() if contact_for_err else "This contact"
+                raise ValidationException(
+                    f"{contact_name} has already received outreach from a sequence. "
+                    "Follow up by replying to their thread or sending a one-off email."
+                )
+            await self.unenroll_contact(user_id, contact_id)
+
         contact = await companies_dao.get_contact(contact_id)
         if not contact:
             raise ResourceNotFoundException("Contact not found")
@@ -381,6 +391,34 @@ class OutreachManager:
         app_logger.info(f"Advanced to step {next_step} for contact: {contact_id}")
         return updated
 
+    async def _check_outreach_allowed(
+        self,
+        user_id: str,
+        contact_id: str,
+        tracking: ContactTracking,
+        external_thread_id: Optional[str],
+        action: str,
+    ) -> None:
+        """Gate: reject one-off sends/drafts when contact has no enrollment and no prior history."""
+        if external_thread_id:
+            return
+        if tracking.sequence_id and tracking.enrollment_status not in (None, "unenrolled"):
+            return
+        threads = await outreach_messages_dao.get_contact_threads(user_id, contact_id)
+        if threads:
+            return
+        contact = await companies_dao.get_contact(contact_id)
+        contact_name = f"{contact.first_name} {contact.last_name}".strip() if contact else "this contact"
+        company_name = None
+        if contact and contact.company_id:
+            company = await companies_dao.get_by_id(contact.company_id)
+            company_name = company.name if company else None
+        company_part = f" for {company_name}" if company_name else ""
+        raise ValidationException(
+            f"First-contact outreach requires a sequence. "
+            f"Create a sequence{company_part} and enroll {contact_name} before {action}."
+        )
+
     async def send_message(
         self,
         user_id: str,
@@ -414,6 +452,14 @@ class OutreachManager:
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking:
             raise ResourceNotFoundException("Contact not tracked")
+
+        await self._check_outreach_allowed(
+            user_id=user_id,
+            contact_id=contact_id,
+            tracking=tracking,
+            external_thread_id=external_thread_id,
+            action="sending",
+        )
 
         # Path 1: enrolled with pending sequence draft
         if tracking.enrollment_status == "draft_pending" and tracking.draft_message_id:
@@ -538,6 +584,14 @@ class OutreachManager:
         tracking = await contact_tracking_dao.get_tracked_contact(user_id, contact_id)
         if not tracking:
             raise ResourceNotFoundException("Contact not tracked")
+
+        await self._check_outreach_allowed(
+            user_id=user_id,
+            contact_id=contact_id,
+            tracking=tracking,
+            external_thread_id=external_thread_id,
+            action="drafting",
+        )
 
         if tracking.enrollment_status == "draft_pending" and tracking.draft_message_id:
             draft = await self._update_draft_record(
