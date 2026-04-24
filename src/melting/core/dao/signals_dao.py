@@ -624,7 +624,7 @@ class SignalsDAO(BaseDAO):
                     UNION ALL
 
                     SELECT completed_at::date AS activity_date, 'task' AS action_type
-                    FROM tasks
+                    FROM user_tasks
                     WHERE user_id = $1
                       AND status = 'completed'
                       AND completed_at IS NOT NULL
