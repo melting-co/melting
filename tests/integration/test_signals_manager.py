@@ -472,3 +472,19 @@ class TestGetHotCompanies:
         )
         assert test_company_result is not None
         assert test_company_result["latest_signal_date"] is not None
+
+
+class TestGetDailyActivity:
+    """Tests for get_daily_activity method."""
+
+    @pytest.mark.asyncio
+    async def test_returns_zero_filled_days_for_inactive_user(self, test_user):
+        """Inactive user gets a fully zero-filled day list — no 500."""
+        result = await signals_manager.get_daily_activity(
+            user_id=str(test_user.id), days=7
+        )
+
+        assert len(result["days"]) == 7
+        assert result["streak"] == 0
+        assert result["today"]["total"] == 0
+        assert all(d["total"] == 0 for d in result["days"])
