@@ -136,3 +136,50 @@ class TestIssueTokensRevokesStale:
             )
 
         assert "access_token" in result
+
+
+class TestRefreshAccessToken:
+    """refresh_access_token uses the atomic lookup-and-rotate DAO call."""
+
+    @pytest.mark.asyncio
+    async def test_returns_new_tokens_on_successful_rotation(self, manager):
+        rotated = {
+            "id": "token-1",
+            "client_id": "mcp_cid_abc",
+            "user_id": "user-1",
+            "scope": "mcp:read mcp:write",
+            "resource": None,
+        }
+        with patch("melting.core.mcp_oauth_manager.mcp_oauth_dao") as dao:
+            dao.lookup_and_rotate_refresh_token = AsyncMock(return_value=rotated)
+
+            result = await manager.refresh_access_token(
+                refresh_token="rt_xyz",
+                client_id="mcp_cid_abc",
+            )
+
+        dao.lookup_and_rotate_refresh_token.assert_called_once()
+        kwargs = dao.lookup_and_rotate_refresh_token.call_args.kwargs
+        assert kwargs["refresh_token"] == "rt_xyz"
+        assert kwargs["expected_client_id"] == "mcp_cid_abc"
+        assert kwargs["grace_period_seconds"] >= 60  # not the old 30s value
+        assert "access_token" in result
+        assert "refresh_token" in result
+        assert result["scope"] == "mcp:read mcp:write"
+
+    @pytest.mark.asyncio
+    async def test_raises_validation_error_when_lookup_fails(self, manager):
+        with patch("melting.core.mcp_oauth_manager.mcp_oauth_dao") as dao:
+            dao.lookup_and_rotate_refresh_token = AsyncMock(return_value=None)
+            dao.diagnose_refresh_token = AsyncMock(
+                return_value={"matched": "no_row", "reason": "unknown_refresh_token"}
+            )
+
+            with pytest.raises(ValidationException, match="Invalid or expired"):
+                await manager.refresh_access_token(
+                    refresh_token="rt_bad",
+                    client_id="mcp_cid_abc",
+                )
+
+        # Diagnostic was called so we get a structured log
+        dao.diagnose_refresh_token.assert_called_once_with("rt_bad")
