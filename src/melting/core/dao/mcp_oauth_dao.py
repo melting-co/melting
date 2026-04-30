@@ -447,6 +447,125 @@ class McpOAuthDAO(BaseDAO):
 
         return await self._execute_query(query, "Failed to rotate refresh token")
 
+    async def lookup_and_rotate_refresh_token(
+        self,
+        refresh_token: str,
+        new_access_token_jti: str,
+        new_refresh_token: str,
+        new_access_token_expires_at: datetime,
+        new_refresh_token_expires_at: datetime,
+        grace_period_seconds: int,
+        expected_client_id: str,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Atomically validate a refresh token and rotate it.
+
+        Runs the lookup + rotation in a single transaction with SELECT ... FOR
+        UPDATE so concurrent refreshes serialize on the row instead of racing.
+
+        The previous_refresh_token_hash slot is set to the *just-used* hash, not
+        whatever happens to be in the column at update time. That keeps the
+        token the client just sent valid for the grace window even if a second
+        request rotates again before this one's response is processed.
+
+        Returns the rotated row, or None if the refresh token didn't match a
+        live token row (no match / revoked / expired / wrong client).
+        """
+        used_hash = hashlib.sha256(refresh_token.encode()).hexdigest()
+        new_refresh_hash = hashlib.sha256(new_refresh_token.encode()).hexdigest()
+        grace_expires = datetime.utcnow() + timedelta(seconds=grace_period_seconds)
+
+        async def txn(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT * FROM mcp_oauth_tokens
+                WHERE revoked_at IS NULL
+                  AND client_id = $2
+                  AND (
+                        (refresh_token_hash = $1
+                         AND refresh_token_expires_at > NOW())
+                     OR (previous_refresh_token_hash = $1
+                         AND previous_token_expires_at > NOW())
+                      )
+                FOR UPDATE
+                """,
+                used_hash,
+                expected_client_id,
+            )
+            if not row:
+                return None
+
+            updated = await conn.fetchrow(
+                """
+                UPDATE mcp_oauth_tokens
+                SET previous_refresh_token_hash = $1,
+                    previous_token_expires_at = $2,
+                    refresh_token_hash = $3,
+                    access_token_jti = $4,
+                    access_token_expires_at = $5,
+                    refresh_token_expires_at = $6
+                WHERE id = $7
+                RETURNING *
+                """,
+                used_hash,
+                grace_expires,
+                new_refresh_hash,
+                new_access_token_jti,
+                new_access_token_expires_at,
+                new_refresh_token_expires_at,
+                row["id"],
+            )
+            return self._row_to_token(updated)
+
+        return await self._execute_in_transaction(
+            txn, "Failed to rotate refresh token"
+        )
+
+    async def diagnose_refresh_token(self, refresh_token: str) -> Dict[str, Any]:
+        """
+        Classify why a refresh token lookup failed.
+
+        Used for diagnostic logging on the 400 path so we can tell the
+        common failure modes apart without storing the plaintext token.
+        """
+        used_hash = hashlib.sha256(refresh_token.encode()).hexdigest()
+
+        async def query(conn):
+            row = await conn.fetchrow(
+                """
+                SELECT
+                    refresh_token_hash = $1                AS matched_current,
+                    previous_refresh_token_hash = $1       AS matched_previous,
+                    revoked_at IS NOT NULL                 AS is_revoked,
+                    refresh_token_expires_at <= NOW()      AS refresh_expired,
+                    previous_token_expires_at <= NOW()
+                        OR previous_token_expires_at IS NULL AS grace_expired,
+                    client_id
+                FROM mcp_oauth_tokens
+                WHERE refresh_token_hash = $1
+                   OR previous_refresh_token_hash = $1
+                ORDER BY created_at DESC
+                LIMIT 1
+                """,
+                used_hash,
+            )
+            if not row:
+                return {"matched": "no_row", "reason": "unknown_refresh_token"}
+
+            if row["is_revoked"]:
+                reason = "revoked"
+            elif row["matched_current"] and row["refresh_expired"]:
+                reason = "refresh_expired"
+            elif row["matched_previous"] and row["grace_expired"]:
+                reason = "grace_expired"
+            else:
+                reason = "other"
+
+            matched = "current" if row["matched_current"] else "previous"
+            return {"matched": matched, "reason": reason, "client_id": row["client_id"]}
+
+        return await self._execute_query(query, "Failed to diagnose refresh token")
+
     async def revoke_token(self, token_id: str) -> bool:
         """Revoke a specific token by ID."""
         async def query(conn):

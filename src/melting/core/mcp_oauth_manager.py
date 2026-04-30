@@ -30,7 +30,7 @@ JWT_ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRES_HOURS = 1
 REFRESH_TOKEN_EXPIRES_DAYS = 30
 AUTHORIZATION_CODE_EXPIRES_SECONDS = 600  # 10 minutes per OAuth 2.1 spec
-REFRESH_TOKEN_GRACE_PERIOD_SECONDS = 30
+REFRESH_TOKEN_GRACE_PERIOD_SECONDS = 300
 
 # Consent request TTL
 CONSENT_REQUEST_TTL_SECONDS = 600  # 10 minutes
@@ -416,20 +416,12 @@ class McpOAuthManager:
         """
         Refresh access token using refresh token.
 
-        Implements token rotation with grace period.
+        Implements token rotation with grace period. Lookup and rotation run
+        in a single transaction with row locking so concurrent refreshes can't
+        race each other into evicting a still-valid token from the grace slot.
 
         Returns same format as exchange_code_for_tokens.
         """
-        # Get token record
-        token_record = await mcp_oauth_dao.get_token_by_refresh_hash(refresh_token)
-        if not token_record:
-            raise ValidationException("Invalid or expired refresh token")
-
-        # Validate client_id matches
-        if token_record["client_id"] != client_id:
-            raise ValidationException("Client ID mismatch")
-
-        # Generate new tokens
         now = datetime.now(timezone.utc)
         access_token_expires = now + timedelta(hours=ACCESS_TOKEN_EXPIRES_HOURS)
         refresh_token_expires = now + timedelta(days=REFRESH_TOKEN_EXPIRES_DAYS)
@@ -437,7 +429,27 @@ class McpOAuthManager:
         new_jti = secrets.token_urlsafe(32)
         new_refresh_token = secrets.token_urlsafe(32)
 
-        # Create new access token JWT
+        token_record = await mcp_oauth_dao.lookup_and_rotate_refresh_token(
+            refresh_token=refresh_token,
+            new_access_token_jti=new_jti,
+            new_refresh_token=new_refresh_token,
+            new_access_token_expires_at=access_token_expires,
+            new_refresh_token_expires_at=refresh_token_expires,
+            grace_period_seconds=REFRESH_TOKEN_GRACE_PERIOD_SECONDS,
+            expected_client_id=client_id,
+        )
+
+        if not token_record:
+            # Diagnostic logging — distinguishes the failure modes (no row,
+            # client mismatch, revoked, expired) without exposing the token.
+            diagnosis = await mcp_oauth_dao.diagnose_refresh_token(refresh_token)
+            app_logger.info(
+                f"OAuth refresh rejected: client_id={client_id} "
+                f"reason={diagnosis['reason']} matched={diagnosis['matched']}"
+            )
+            raise ValidationException("Invalid or expired refresh token")
+
+        # Build the new access token JWT now that we know the rotation succeeded
         access_token = self._create_access_token_jwt(
             user_id=token_record["user_id"],
             client_id=client_id,
@@ -445,16 +457,6 @@ class McpOAuthManager:
             resource=token_record["resource"],
             jti=new_jti,
             expires_at=access_token_expires,
-        )
-
-        # Rotate refresh token with grace period
-        await mcp_oauth_dao.rotate_refresh_token(
-            token_id=token_record["id"],
-            new_access_token_jti=new_jti,
-            new_refresh_token=new_refresh_token,
-            new_access_token_expires_at=access_token_expires,
-            new_refresh_token_expires_at=refresh_token_expires,
-            grace_period_seconds=REFRESH_TOKEN_GRACE_PERIOD_SECONDS,
         )
 
         app_logger.info(
