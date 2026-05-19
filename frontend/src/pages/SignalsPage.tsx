@@ -68,7 +68,6 @@ export function SignalsPage() {
     loadMore,
     refetch,
   } = useSignals({
-    days: 30,
     limit: 50,
     signalType: activeFilter,
     source: selectedSource ?? undefined,

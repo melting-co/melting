@@ -38,7 +38,7 @@ async def get_daily_activity(
 @router.get("")
 @handle_exceptions
 async def get_signals(
-    days: int = 14,
+    days: Optional[int] = None,
     limit: int = 50,
     offset: int = Query(0, ge=0),
     signal_type: Optional[str] = None,
@@ -49,12 +49,11 @@ async def get_signals(
     """
     Get signals for the frontend with pagination.
 
-    Returns funding announcements, hiring signals, and company news
-    from the last N days. Signals are marked with isTracked=true
-    if the user is tracking that company.
+    Returns funding announcements, hiring signals, and company news.
+    Signals are marked with isTracked=true if the user is tracking that company.
 
     Args:
-        days: Look back period (default 14 days)
+        days: Optional look-back window. Omit to return all signals.
         limit: Maximum signals to return (default 50)
         offset: Number of signals to skip (default 0)
         signal_type: Filter by signal type (funding, hiring, news)
@@ -84,7 +83,7 @@ async def get_signals(
     if include_source_stats:
         response["source_stats"] = await signals_manager.get_source_stats(
             user_id=current_user.user_id,
-            days=days,
+            days=days if days is not None else 30,
         )
 
     return response

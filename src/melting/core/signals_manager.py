@@ -416,7 +416,7 @@ class SignalsManager:
     async def get_filtered_signals(
         self,
         user_id: str,
-        days: int = 14,
+        days: Optional[int] = None,
         limit: int = 50,
         offset: int = 0,
         category: Optional[str] = None,
