@@ -80,7 +80,7 @@ interface UseSignalsOptions {
 }
 
 export function useSignals(options: UseSignalsOptions = {}): UseSignalsResult {
-  const { days = 14, limit = 50, signalType = 'all', source } = options;
+  const { days, limit = 50, signalType = 'all', source } = options;
   const [signals, setSignals] = useState<Signal[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -100,7 +100,10 @@ export function useSignals(options: UseSignalsOptions = {}): UseSignalsResult {
     setError(null);
 
     try {
-      let url = `${API_ENDPOINTS.SIGNALS.RECENT}?days=${days}&limit=${limit}&offset=${offsetRef.current}`;
+      let url = `${API_ENDPOINTS.SIGNALS.RECENT}?limit=${limit}&offset=${offsetRef.current}`;
+      if (days !== undefined) {
+        url += `&days=${days}`;
+      }
       if (signalType !== 'all') {
         url += `&signal_type=${signalType}`;
       }

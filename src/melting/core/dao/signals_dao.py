@@ -297,7 +297,7 @@ class SignalsDAO(BaseDAO):
 
     async def get_filtered_signals(
         self,
-        days: int = 14,
+        days: Optional[int] = None,
         limit: int = 50,
         offset: int = 0,
         category: Optional[str] = None,
@@ -308,15 +308,21 @@ class SignalsDAO(BaseDAO):
         """
         Get recent signals with optional filtering and pagination.
 
+        When days is None, no date filter is applied (returns all signals).
+
         Returns:
             List of signal dicts with isTracked field if user_id provided
         """
 
         async def query(conn):
-            # Build WHERE clauses - days is $1
-            where_clauses = ["s.signal_date >= CURRENT_DATE - INTERVAL '1 day' * $1"]
-            params: List[Any] = [days]
-            param_idx = 2
+            where_clauses: List[str] = []
+            params: List[Any] = []
+            param_idx = 1
+
+            if days is not None:
+                where_clauses.append(f"s.signal_date >= CURRENT_DATE - INTERVAL '1 day' * ${param_idx}")
+                params.append(days)
+                param_idx += 1
 
             if category:
                 where_clauses.append(f"s.category = ${param_idx}")
@@ -337,7 +343,7 @@ class SignalsDAO(BaseDAO):
                     params.append(source)
                 param_idx += 1
 
-            where_sql = " AND ".join(where_clauses)
+            where_sql = " AND ".join(where_clauses) if where_clauses else "TRUE"
 
             # user_id param comes before limit/offset
             if user_id:
@@ -386,7 +392,7 @@ class SignalsDAO(BaseDAO):
 
     async def get_filtered_signals_count(
         self,
-        days: int = 14,
+        days: Optional[int] = None,
         category: Optional[str] = None,
         signal_type: Optional[str] = None,
         source: Optional[str] = None,
@@ -394,15 +400,21 @@ class SignalsDAO(BaseDAO):
         """
         Get count of signals matching filters (for pagination).
 
+        When days is None, no date filter is applied.
+
         Returns:
             Total count of matching signals
         """
 
         async def query(conn):
-            # Build WHERE clauses - days is $1
-            where_clauses = ["s.signal_date >= CURRENT_DATE - INTERVAL '1 day' * $1"]
-            params: List[Any] = [days]
-            param_idx = 2
+            where_clauses: List[str] = []
+            params: List[Any] = []
+            param_idx = 1
+
+            if days is not None:
+                where_clauses.append(f"s.signal_date >= CURRENT_DATE - INTERVAL '1 day' * ${param_idx}")
+                params.append(days)
+                param_idx += 1
 
             if category:
                 where_clauses.append(f"s.category = ${param_idx}")
@@ -423,7 +435,7 @@ class SignalsDAO(BaseDAO):
                     params.append(source)
                 param_idx += 1
 
-            where_sql = " AND ".join(where_clauses)
+            where_sql = " AND ".join(where_clauses) if where_clauses else "TRUE"
 
             count = await conn.fetchval(
                 f"""
