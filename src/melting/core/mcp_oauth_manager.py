@@ -442,10 +442,13 @@ class McpOAuthManager:
         if not token_record:
             # Diagnostic logging — distinguishes the failure modes (no row,
             # client mismatch, revoked, expired) without exposing the token.
+            # WARNING so it's queryable separately from successful refreshes.
             diagnosis = await mcp_oauth_dao.diagnose_refresh_token(refresh_token)
-            app_logger.info(
+            app_logger.warning(
                 f"OAuth refresh rejected: client_id={client_id} "
-                f"reason={diagnosis['reason']} matched={diagnosis['matched']}"
+                f"user_id={diagnosis.get('user_id')} "
+                f"reason={diagnosis['reason']} matched={diagnosis['matched']} "
+                f"row_client_id={diagnosis.get('client_id')}"
             )
             raise ValidationException("Invalid or expired refresh token")
 
