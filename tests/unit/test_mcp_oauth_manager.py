@@ -172,7 +172,12 @@ class TestRefreshAccessToken:
         with patch("melting.core.mcp_oauth_manager.mcp_oauth_dao") as dao:
             dao.lookup_and_rotate_refresh_token = AsyncMock(return_value=None)
             dao.diagnose_refresh_token = AsyncMock(
-                return_value={"matched": "no_row", "reason": "unknown_refresh_token"}
+                return_value={
+                    "matched": "no_row",
+                    "reason": "unknown_refresh_token",
+                    "user_id": None,
+                    "client_id": None,
+                }
             )
 
             with pytest.raises(ValidationException, match="Invalid or expired"):
@@ -183,3 +188,30 @@ class TestRefreshAccessToken:
 
         # Diagnostic was called so we get a structured log
         dao.diagnose_refresh_token.assert_called_once_with("rt_bad")
+
+    @pytest.mark.asyncio
+    async def test_refresh_failure_logs_user_id_at_warning(self, manager):
+        """Failed refresh logs user_id at WARNING so per-user audits work."""
+        with patch("melting.core.mcp_oauth_manager.mcp_oauth_dao") as dao, \
+             patch("melting.core.mcp_oauth_manager.app_logger") as logger:
+            dao.lookup_and_rotate_refresh_token = AsyncMock(return_value=None)
+            dao.diagnose_refresh_token = AsyncMock(
+                return_value={
+                    "matched": "current",
+                    "reason": "refresh_expired",
+                    "user_id": "user-uuid-xyz",
+                    "client_id": "mcp_cid_abc",
+                }
+            )
+
+            with pytest.raises(ValidationException):
+                await manager.refresh_access_token(
+                    refresh_token="rt_bad",
+                    client_id="mcp_cid_abc",
+                )
+
+        logger.warning.assert_called_once()
+        msg = logger.warning.call_args.args[0]
+        assert "OAuth refresh rejected" in msg
+        assert "user-uuid-xyz" in msg
+        assert "refresh_expired" in msg

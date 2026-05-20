@@ -540,7 +540,8 @@ class McpOAuthDAO(BaseDAO):
                     refresh_token_expires_at <= NOW()      AS refresh_expired,
                     previous_token_expires_at <= NOW()
                         OR previous_token_expires_at IS NULL AS grace_expired,
-                    client_id
+                    client_id,
+                    user_id
                 FROM mcp_oauth_tokens
                 WHERE refresh_token_hash = $1
                    OR previous_refresh_token_hash = $1
@@ -550,7 +551,12 @@ class McpOAuthDAO(BaseDAO):
                 used_hash,
             )
             if not row:
-                return {"matched": "no_row", "reason": "unknown_refresh_token"}
+                return {
+                    "matched": "no_row",
+                    "reason": "unknown_refresh_token",
+                    "client_id": None,
+                    "user_id": None,
+                }
 
             if row["is_revoked"]:
                 reason = "revoked"
@@ -562,7 +568,12 @@ class McpOAuthDAO(BaseDAO):
                 reason = "other"
 
             matched = "current" if row["matched_current"] else "previous"
-            return {"matched": matched, "reason": reason, "client_id": row["client_id"]}
+            return {
+                "matched": matched,
+                "reason": reason,
+                "client_id": row["client_id"],
+                "user_id": str(row["user_id"]),
+            }
 
         return await self._execute_query(query, "Failed to diagnose refresh token")
 
